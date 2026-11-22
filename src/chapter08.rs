@@ -124,7 +124,7 @@ fn spawn_world(
 
 fn generate_chunk(chunk: &mut ChunkData) {
     for z in 0..CHUNK_WIDTH {
-        let max_y = (chunk.coord().x + chunk.coord().z) as usize % CHUNK_HEIGHT;
+        let max_y = (chunk.coord.x + chunk.coord.z) as usize % CHUNK_HEIGHT;
         for y in 0..=max_y {
             for x in 0..CHUNK_WIDTH {
                 let pos = VoxelCoord::new(x, y, z);

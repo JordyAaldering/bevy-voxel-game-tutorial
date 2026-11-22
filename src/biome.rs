@@ -118,14 +118,10 @@ impl WorldConfig {
 
     /// Generates columns in row-major order, with x varying fastest.
     pub fn columns(&self, coord: ChunkCoord) -> Vec<Column> {
-        let temperature = self.climate.temperature.area2(
-            self.seed.wrapping_add(TEMPERATURE_SEED_OFFSET), coord.x, coord.z,
-        );
-        let humidity = self.climate.humidity.area2(
-            self.seed.wrapping_add(HUMIDITY_SEED_OFFSET), coord.x, coord.z,
-        );
+        let temperature = self.climate.temperature.area2(self.seed.wrapping_add(TEMPERATURE_SEED_OFFSET), coord);
+        let humidity = self.climate.humidity.area2(self.seed.wrapping_add(HUMIDITY_SEED_OFFSET), coord);
         let heights: Vec<_> = self.biomes.iter()
-            .map(|biome| biome.height.area2(self.seed, coord.x, coord.z))
+            .map(|biome| biome.height.area2(self.seed, coord))
             .collect();
 
         (0..CHUNK_WIDTH).flat_map(|z| (0..CHUNK_WIDTH).map(move |x| (x, z)))

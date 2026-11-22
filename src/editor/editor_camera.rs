@@ -7,15 +7,12 @@ use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     window::PrimaryWindow,
 };
-use bevy_inspector_egui::bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
+use bevy_inspector_egui::bevy_egui::PrimaryEguiContext;
 
 pub(super) fn spawn_editor_camera(
     mut commands: Commands,
-    mut egui_settings: ResMut<EguiGlobalSettings>,
     editor_state: Res<EditorState>,
 ) {
-    // Egui gets its own camera; the game cameras render to images shown inside the editor
-    egui_settings.auto_create_primary_context = false;
     commands.spawn((
         PrimaryEguiContext,
         RenderLayers::none(),
@@ -53,8 +50,7 @@ pub(super) fn editor_camera_input(
     mut camera: Single<&mut PanOrbitCamera, With<EditorCamera>>,
 ) {
     let hovered = editor.is_editor_view_active()
-        && window
-            .cursor_position()
+        && window.cursor_position()
             .is_some_and(|pos| editor.editor_view_contains(pos));
 
     let zoom = if hovered {
@@ -67,9 +63,7 @@ pub(super) fn editor_camera_input(
     };
 
     let zoom_finished = camera.current_motion.is_zooming_only()
-        && camera
-            .current_motion
-            .inputs()
+        && camera.current_motion.inputs()
             .is_some_and(|inputs| inputs.zoom_velocity_abs(camera.smoothing.zoom.mul_f32(2.0)) <= 0.0);
     if zoom_finished || mouse.any_just_released([MouseButton::Right, MouseButton::Middle]) {
         camera.end_move();

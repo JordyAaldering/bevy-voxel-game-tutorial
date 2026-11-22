@@ -1,6 +1,6 @@
 use super::{NoiseGenerationTask, NoiseSettings, NoiseType, opensimplex2s};
 
-use crate::{CHUNK_HEIGHT, CHUNK_WIDTH};
+use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, ChunkCoord};
 
 use std::{
     collections::VecDeque,
@@ -137,8 +137,7 @@ fn compile_pipeline(bridge: Res<PipelineBridge>, cache: Res<PipelineCache>, mut 
 struct Request {
     settings: NoiseSettings,
     seed: i32,
-    chunk_x: i32,
-    chunk_z: i32,
+    coord: ChunkCoord,
     sender: async_channel::Sender<Result<Vec<f32>, String>>,
 }
 
@@ -146,7 +145,7 @@ impl Request {
     fn cpu(self) {
         AsyncComputeTaskPool::get().spawn(async move {
             if !self.sender.is_closed() {
-                let values = self.settings.area3(self.seed, self.chunk_x, self.chunk_z);
+                let values = self.settings.area3(self.seed, self.coord);
                 let _ = self.sender.send(Ok(values)).await;
             }
         }).detach();
@@ -177,7 +176,7 @@ struct Gpu {
 }
 
 impl GpuBackend {
-    pub fn area3(&mut self, settings: NoiseSettings, seed: i32, chunk_x: i32, chunk_z: i32) -> NoiseGenerationTask {
+    pub fn area3(&mut self, settings: NoiseSettings, seed: i32, coord: ChunkCoord) -> NoiseGenerationTask {
         let (sender, receiver) = async_channel::bounded(1);
         if let Some(error) = &self.failed {
             let _ = sender.try_send(Err(error.clone()));
@@ -187,8 +186,7 @@ impl GpuBackend {
         let request = Request {
             settings,
             seed,
-            chunk_x,
-            chunk_z,
+            coord,
             sender,
         };
 
@@ -283,8 +281,8 @@ impl Gpu {
 
         let settings = request.settings;
         let mut words = vec![
-            (request.chunk_x * CHUNK_WIDTH as i32) as u32,
-            (request.chunk_z * CHUNK_WIDTH as i32) as u32,
+            (request.coord.x * CHUNK_WIDTH as i32) as u32,
+            (request.coord.z * CHUNK_WIDTH as i32) as u32,
             CHUNK_WIDTH as u32,
             CHUNK_HEIGHT as u32,
             request.seed as u32,

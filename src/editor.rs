@@ -18,8 +18,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use bevy_inspector_egui::{
-    bevy_egui::{EguiContext, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle, EguiUserTextures, PrimaryEguiContext},
-    egui,
+    bevy_egui::{EguiContext, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle, EguiUserTextures, PrimaryEguiContext}, egui,
 };
 
 pub struct EditorPlugin;
@@ -35,6 +34,7 @@ impl Plugin for EditorPlugin {
                 MeshPickingPlugin,
                 DefaultPanOrbitCameraPlugins,
             ))
+            .add_systems(PreStartup, configure_egui)
             .add_systems(PreStartup, setup_view_targets)
             .add_systems(Startup, spawn_editor_camera)
             .add_systems(PostStartup, configure_game_camera)
@@ -51,6 +51,11 @@ impl Plugin for EditorPlugin {
                 update_view_targets.after(show_editor),
             ));
     }
+}
+
+/// Egui gets its own camera; the game cameras render to images shown inside the editor
+fn configure_egui(mut egui_settings: ResMut<EguiGlobalSettings>) {
+    egui_settings.auto_create_primary_context = false;
 }
 
 fn show_editor(world: &mut World) {

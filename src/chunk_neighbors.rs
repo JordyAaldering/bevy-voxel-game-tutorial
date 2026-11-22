@@ -21,14 +21,14 @@ pub struct ChunkNeighbors {
 impl ChunkNeighbors {
     pub fn from(pos: ChunkCoord, chunks: &HashMap<ChunkCoord, Arc<ChunkData>>) -> Self {
         Self {
-            north:      chunks.get(&ChunkCoord::new(pos.x    , pos.z + 1)).cloned(),
-            north_east: chunks.get(&ChunkCoord::new(pos.x + 1, pos.z + 1)).cloned(),
-            east:       chunks.get(&ChunkCoord::new(pos.x + 1, pos.z    )).cloned(),
-            south_east: chunks.get(&ChunkCoord::new(pos.x + 1, pos.z - 1)).cloned(),
-            south:      chunks.get(&ChunkCoord::new(pos.x    , pos.z - 1)).cloned(),
-            south_west: chunks.get(&ChunkCoord::new(pos.x - 1, pos.z - 1)).cloned(),
-            west:       chunks.get(&ChunkCoord::new(pos.x - 1, pos.z    )).cloned(),
-            north_west: chunks.get(&ChunkCoord::new(pos.x - 1, pos.z + 1)).cloned(),
+            north:      chunks.get(&(pos + CompassOctant::North)).cloned(),
+            north_east: chunks.get(&(pos + CompassOctant::NorthEast)).cloned(),
+            east:       chunks.get(&(pos + CompassOctant::East)).cloned(),
+            south_east: chunks.get(&(pos + CompassOctant::SouthEast)).cloned(),
+            south:      chunks.get(&(pos + CompassOctant::South)).cloned(),
+            south_west: chunks.get(&(pos + CompassOctant::SouthWest)).cloned(),
+            west:       chunks.get(&(pos + CompassOctant::West)).cloned(),
+            north_west: chunks.get(&(pos + CompassOctant::NorthWest)).cloned(),
         }
     }
 }

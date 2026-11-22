@@ -301,7 +301,7 @@ impl std::ops::Index<&Chunk> for VoxelWorld {
     type Output = ChunkData;
 
     fn index(&self, chunk: &Chunk) -> &Self::Output {
-        self.chunks.get(&chunk.coord())
+        self.chunks.get(&chunk.coord)
             .expect("A chunk entity cannot exist without its data")
     }
 }
@@ -310,7 +310,7 @@ impl std::ops::Index<&Chunk> for VoxelWorld {
 impl std::ops::IndexMut<&Chunk> for VoxelWorld {
     fn index_mut(&mut self, chunk: &Chunk) -> &mut Self::Output {
         Arc::make_mut(
-            self.chunks.get_mut(&chunk.coord())
+            self.chunks.get_mut(&chunk.coord)
                 .expect("A chunk entity cannot exist without its data"),
         )
     }
@@ -512,13 +512,13 @@ fn remesh_chunks(
     let pool = AsyncComputeTaskPool::get();
 
     for (entity, chunk) in &chunks {
-        let Some(data) = world.get_chunk(chunk.coord()) else {
+        let Some(data) = world.get_chunk(chunk.coord) else {
             continue;
         };
 
         // The task cannot borrow the world, so it gets shared handles to the data it needs
         let data = Arc::clone(data);
-        let coord = chunk.coord();
+        let coord = chunk.coord;
         let neighbors = ChunkNeighbors::from(coord, &world.chunks);
         #[cfg(until14)]
         let atlas = atlas.0.clone();
@@ -609,7 +609,7 @@ fn retire_distant_chunks(
     let player_position = player.translation.xz();
 
     for (entity, chunk, retired) in &chunks {
-        let in_range = chunk_is_in_despawn_radius(chunk.coord(), player_position);
+        let in_range = chunk_is_in_despawn_radius(chunk.coord, player_position);
 
         if !in_range && !retired {
             commands.entity(entity).insert(NeedsDespawn);
@@ -676,9 +676,9 @@ fn despawn_retired_chunks(
     retired_chunks: Query<(Entity, &Chunk), With<NeedsDespawn>>,
 ) {
     for (entity, chunk) in &retired_chunks {
-        trace!("Despawning chunk {}", chunk.coord());
+        trace!("Despawning chunk {}", chunk.coord);
         // Keep the voxel data; only the entity goes away
-        if let Some(data) = world.chunks.get_mut(&chunk.coord()) {
+        if let Some(data) = world.chunks.get_mut(&chunk.coord) {
             Arc::make_mut(data).clear_entity();
 
             #[cfg(since14)]
@@ -691,7 +691,7 @@ fn despawn_retired_chunks(
 
 #[cfg(all(since13, until16))]
 fn generate_chunk_height(chunk: &mut ChunkData, config: &TerrainConfig) {
-    let heights = config.height.area2(config.seed, chunk.coord().x, chunk.coord().z);
+    let heights = config.height.area2(config.seed, chunk.coord.x, chunk.coord.z);
     for x in 0..CHUNK_WIDTH {
         for z in 0..CHUNK_WIDTH {
             let height = (heights[x + z * CHUNK_WIDTH] as i32 as usize).clamp(0, CHUNK_HEIGHT - 1);
@@ -712,7 +712,7 @@ fn generate_chunk_height(chunk: &mut ChunkData, config: &TerrainConfig) {
 
 #[cfg(all(since17, until18))]
 fn generate_chunk_height(chunk: &mut ChunkData, config: &WorldConfig) {
-    let columns = config.columns(chunk.coord());
+    let columns = config.columns(chunk.coord);
     for x in 0..CHUNK_WIDTH {
         for z in 0..CHUNK_WIDTH {
             let column = &columns[x + z * CHUNK_WIDTH];
@@ -732,7 +732,7 @@ fn generate_chunk_height(chunk: &mut ChunkData, config: &WorldConfig) {
 
 #[cfg(since19)]
 fn generate_chunk_height(chunk: &mut ChunkData, config: &WorldConfig) {
-    let columns = config.columns(chunk.coord());
+    let columns = config.columns(chunk.coord);
     for x in 0..CHUNK_WIDTH {
         for z in 0..CHUNK_WIDTH {
             let column = &columns[x + z * CHUNK_WIDTH];
@@ -758,7 +758,7 @@ fn generate_chunk_height(chunk: &mut ChunkData, config: &WorldConfig) {
 /// Only this chunk is read and written, the noise is a pure function of the world position.
 #[cfg(since17)]
 fn generate_caves(chunk: &mut ChunkData, config: &WorldConfig, noise: &[f32]) {
-    let columns = config.columns(chunk.coord());
+    let columns = config.columns(chunk.coord);
     for x in 0..CHUNK_WIDTH {
         for z in 0..CHUNK_WIDTH {
             let height = columns[x + z * CHUNK_WIDTH].height;
@@ -879,7 +879,7 @@ fn on_chunk_data_changed(
         return;
     };
 
-    let chunk = world.get_chunk(chunk.coord()).unwrap();
+    let chunk = world.get_chunk(chunk.coord).unwrap();
 
     // Ignore events for entities that have since been replaced by a reloaded chunk.
     if chunk.entity() == Some(event.entity) {
@@ -909,8 +909,8 @@ fn poll_chunk_generation_tasks(
 
                 data.set_voxels(*generated);
                 data.generation_phase = data.generation_phase.next();
-                world.notify_chunk(&mut commands, chunk.coord());
-                world.notify_neighbors(&mut commands, chunk.coord());
+                world.notify_chunk(&mut commands, chunk.coord);
+                world.notify_neighbors(&mut commands, chunk.coord);
             }
             #[cfg(since16)]
             ChunkGenerationResult::Data(phase, generated) => {
@@ -920,8 +920,8 @@ fn poll_chunk_generation_tasks(
 
                 data.set_voxels(*generated);
                 data.generation_phase = data.generation_phase.next();
-                world.notify_chunk(&mut commands, chunk.coord());
-                world.notify_neighbors(&mut commands, chunk.coord());
+                world.notify_chunk(&mut commands, chunk.coord);
+                world.notify_neighbors(&mut commands, chunk.coord);
             }
             #[cfg(since16)]
             ChunkGenerationResult::Structures(origins) => {
@@ -933,8 +933,8 @@ fn poll_chunk_generation_tasks(
 
                 let data = &mut world[chunk];
                 data.generation_phase = data.generation_phase.next();
-                world.notify_chunk(&mut commands, chunk.coord());
-                world.notify_neighbors(&mut commands, chunk.coord());
+                world.notify_chunk(&mut commands, chunk.coord);
+                world.notify_neighbors(&mut commands, chunk.coord);
             }
             ChunkGenerationResult::Mesh(mesh) => {
                 match mesh3d {
@@ -951,7 +951,7 @@ fn poll_chunk_generation_tasks(
                 data.generation_phase = data.generation_phase.next();
             }
             #[cfg(since18)]
-            ChunkGenerationResult::Error(e) => panic!("Chunk {} generation failed: {e}", chunk.coord()),
+            ChunkGenerationResult::Error(e) => panic!("Chunk {} generation failed: {e}", chunk.coord),
         }
 
         commands.entity(entity).remove::<ChunkGenerationTask>();
@@ -982,23 +982,23 @@ fn poll_chunk_generation_tasks(
                 assert_eq!(data.generation_phase, phase);
                 data.set_voxels(*generated);
                 data.generation_phase = data.generation_phase.next();
-                world.notify_chunk(&mut commands, chunk.coord());
-                world.notify_neighbors(&mut commands, chunk.coord());
+                world.notify_chunk(&mut commands, chunk.coord);
+                world.notify_neighbors(&mut commands, chunk.coord);
             }
             ChunkGenerationResult::Structures(origins) => {
                 assert_eq!(world[chunk].generation_phase, ChunkGenerationPhase::GenerateStructures);
                 for origin in origins {
                     // A cave may have removed the surface below the tree.
                     let ground = origin + Direction::Bottom;
-                    if world.chunks[&chunk.coord()][ground.local_coord()] == VoxelType::AIR {
+                    if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
                         continue;
                     }
                     world.place_structure(&structures.tree, origin);
                 }
                 let data = &mut world[chunk];
                 data.generation_phase = data.generation_phase.next();
-                world.notify_chunk(&mut commands, chunk.coord());
-                world.notify_neighbors(&mut commands, chunk.coord());
+                world.notify_chunk(&mut commands, chunk.coord);
+                world.notify_neighbors(&mut commands, chunk.coord);
             }
             ChunkGenerationResult::Mesh { voxels, terrain } => {
                 match chunk_meshes {
@@ -1032,7 +1032,7 @@ fn poll_chunk_generation_tasks(
                 assert!(data.generation_phase >= ChunkGenerationPhase::MeshGeneration);
                 data.generation_phase = data.generation_phase.next();
             }
-            ChunkGenerationResult::Error(e) => panic!("Chunk {} generation failed: {e}", chunk.coord()),
+            ChunkGenerationResult::Error(e) => panic!("Chunk {} generation failed: {e}", chunk.coord),
         }
 
         commands.entity(entity).remove::<ChunkGenerationTask>();
@@ -1056,12 +1056,12 @@ fn start_chunk_generation_tasks(
     let pool = AsyncComputeTaskPool::get();
 
     for (entity, chunk) in &chunks {
-        let data = &world.get_chunk(chunk.coord()).unwrap();
+        let data = &world.get_chunk(chunk.coord).unwrap();
 
         let phase = data.generation_phase;
         commands.entity(entity).remove::<NeedsGenerationCheck>();
 
-        if !world.neighbors_ready_for(chunk.coord(), match phase {
+        if !world.neighbors_ready_for(chunk.coord, match phase {
             ChunkGenerationPhase::Done => ChunkGenerationPhase::MeshGeneration,
             _ => phase,
         }) {
@@ -1073,7 +1073,7 @@ fn start_chunk_generation_tasks(
             ChunkGenerationPhase::HeightGeneration => {
                 let data = Arc::clone(data);
                 let config = config.clone();
-                info!("Generating height data for chunk {}", chunk.coord());
+                info!("Generating height data for chunk {}", chunk.coord);
                 pool.spawn(async move {
                     let mut generated = Box::new((*data).clone());
                     generate_chunk_height(&mut generated, &config);
@@ -1084,7 +1084,7 @@ fn start_chunk_generation_tasks(
             ChunkGenerationPhase::HeightGeneration => {
                 let data = Arc::clone(data);
                 let config = config.clone();
-                trace!("Generating {:?} for chunk {}", phase, chunk.coord());
+                trace!("Generating {:?} for chunk {}", phase, chunk.coord);
                 pool.spawn(async move {
                     let mut generated = Box::new((*data).clone());
                     match phase {
@@ -1100,8 +1100,8 @@ fn start_chunk_generation_tasks(
             ChunkGenerationPhase::CaveGeneration => {
                 let data = Arc::clone(data);
                 let config = config.clone();
-                let coord = chunk.coord();
-                trace!("Generating {:?} for chunk {}", phase, chunk.coord());
+                let coord = chunk.coord;
+                trace!("Generating {:?} for chunk {}", phase, chunk.coord);
                 pool.spawn(async move {
                     let mut generated = Box::new((*data).clone());
                     let maps: Vec<Vec<f32>> = match phase {
@@ -1128,7 +1128,7 @@ fn start_chunk_generation_tasks(
             }
             #[cfg(since16)]
             ChunkGenerationPhase::GenerateStructures => {
-                let coord = chunk.coord();
+                let coord = chunk.coord;
                 let config = config.clone();
                 trace!("Generating structures for chunk {}", coord);
                 pool.spawn(async move {
@@ -1136,12 +1136,12 @@ fn start_chunk_generation_tasks(
                 })
             }
             ChunkGenerationPhase::MeshGeneration | ChunkGenerationPhase::Done => {
-                if !world.neighbors_ready_for(chunk.coord(), ChunkGenerationPhase::MeshGeneration) {
+                if !world.neighbors_ready_for(chunk.coord, ChunkGenerationPhase::MeshGeneration) {
                     continue;
                 }
 
                 let data = Arc::clone(data);
-                let coord = chunk.coord();
+                let coord = chunk.coord;
                 let neighbors = ChunkNeighbors::from(coord, &world.chunks);
                 #[cfg(until14)]
                 let atlas = atlas.0.clone();
@@ -1174,11 +1174,11 @@ fn start_chunk_generation_tasks(
     let pool = AsyncComputeTaskPool::get();
 
     for (entity, chunk) in &chunks {
-        let data = &world.chunks[&chunk.coord()];
+        let data = &world.chunks[&chunk.coord];
 
         let phase = data.generation_phase;
 
-        if !world.neighbors_ready_for(chunk.coord(), match phase {
+        if !world.neighbors_ready_for(chunk.coord, match phase {
             ChunkGenerationPhase::Done => ChunkGenerationPhase::MeshGeneration,
             _ => phase,
         }) {
@@ -1194,12 +1194,12 @@ fn start_chunk_generation_tasks(
                 let config = config.clone();
                 let noise_tasks: Vec<_> = match phase {
                     ChunkGenerationPhase::OreGeneration => config.ores.iter().enumerate()
-                        .map(|(index, ore)| noise_backend.area3(ore.noise_settings(), config.ore_seed(index), chunk.coord().x, chunk.coord().z))
+                        .map(|(index, ore)| noise_backend.area3(ore.noise_settings(), config.ore_seed(index), chunk.coord))
                         .collect(),
-                    ChunkGenerationPhase::CaveGeneration => vec![noise_backend.area3(config.caves.noise, config.cave_seed(), chunk.coord().x, chunk.coord().z)],
+                    ChunkGenerationPhase::CaveGeneration => vec![noise_backend.area3(config.caves.noise, config.cave_seed(), chunk.coord)],
                     _ => Vec::new(),
                 };
-                trace!("Generating {:?} for chunk {}", phase, chunk.coord());
+                trace!("Generating {:?} for chunk {}", phase, chunk.coord);
                 pool.spawn(async move {
                     let mut generated = Box::new((*data).clone());
                     let mut maps = Vec::with_capacity(noise_tasks.len());
@@ -1219,7 +1219,7 @@ fn start_chunk_generation_tasks(
                 })
             }
             ChunkGenerationPhase::GenerateStructures => {
-                let coord = chunk.coord();
+                let coord = chunk.coord;
                 let config = config.clone();
                 trace!("Generating structures for chunk {}", coord);
                 pool.spawn(async move {
@@ -1229,9 +1229,9 @@ fn start_chunk_generation_tasks(
             ChunkGenerationPhase::MeshGeneration |
             ChunkGenerationPhase::Done => {
                 let data = Arc::clone(data);
-                let neighbors = ChunkNeighbors::from(chunk.coord(), &world.chunks);
+                let neighbors = ChunkNeighbors::from(chunk.coord, &world.chunks);
                 let atlas = Arc::clone(&atlas.0);
-                let coord = chunk.coord();
+                let coord = chunk.coord;
                 trace!("Generating mesh for chunk {}", coord);
 
                 #[cfg(until18)]

@@ -59,7 +59,7 @@ fn noise_cpu_matches_gpu() {
 
             let task = app.world_mut()
                 .resource_mut::<GpuBackend>()
-                .area3(settings, seed, x, z);
+                .area3(settings, seed, ChunkCoord::new(x, z));
             requests.push((settings, seed, (x, z), task));
         }
     }
@@ -79,7 +79,7 @@ fn noise_cpu_matches_gpu() {
 
     for (settings, seed, (x, z), task) in requests {
         let actual = task.receiver.try_recv().unwrap().unwrap();
-        let expected = settings.area3(seed, x, z);
+        let expected = settings.area3(seed, ChunkCoord::new(x, z));
 
         assert_eq!(actual.len(), expected.len());
         assert!(actual.iter().all(|value| value.is_finite()));

@@ -134,7 +134,7 @@ fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
 }
 
 fn generate_chunk(chunk: &mut ChunkData, config: &TerrainConfig) {
-    let heights = config.height.area2(config.seed, chunk.coord().x, chunk.coord().z);
+    let heights = config.height.area2(config.seed, chunk.coord.x, chunk.coord.z);
 
     for z in 0..CHUNK_WIDTH {
         for x in 0..CHUNK_WIDTH {

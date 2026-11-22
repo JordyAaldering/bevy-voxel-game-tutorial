@@ -7,7 +7,7 @@ mod voronoi;
 #[allow(unused_imports)]
 pub use gpu::{GpuBackend, GpuPlugin};
 
-use crate::{CHUNK_HEIGHT, CHUNK_WIDTH};
+use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, ChunkCoord};
 
 use better_default::Default;
 use bevy::math::Vec2;
@@ -75,9 +75,9 @@ pub enum NoiseType {
 impl NoiseSettings {
     /// Samples a chunk-sized area in row-major order: x + z * CHUNK_WIDTH.
     #[allow(unused)]
-    pub fn area2(&self, seed: i32, chunk_x: i32, chunk_z: i32) -> Vec<f32> {
-        let chunk_x = chunk_x * CHUNK_WIDTH as i32;
-        let chunk_z = chunk_z * CHUNK_WIDTH as i32;
+    pub fn area2(&self, seed: i32, coord: ChunkCoord) -> Vec<f32> {
+        let chunk_x = coord.x * CHUNK_WIDTH as i32;
+        let chunk_z = coord.z * CHUNK_WIDTH as i32;
 
         let mut map = Vec::with_capacity(CHUNK_WIDTH * CHUNK_WIDTH);
         for z in 0..CHUNK_WIDTH as i32 {
@@ -91,9 +91,9 @@ impl NoiseSettings {
 
     /// Samples a chunk-sized volume in voxel order: x + CHUNK_WIDTH * (y + CHUNK_HEIGHT * z).
     #[allow(unused)]
-    pub fn area3(&self, seed: i32, chunk_x: i32, chunk_z: i32) -> Vec<f32> {
-        let chunk_x = chunk_x * CHUNK_WIDTH as i32;
-        let chunk_z = chunk_z * CHUNK_WIDTH as i32;
+    pub fn area3(&self, seed: i32, coord: ChunkCoord) -> Vec<f32> {
+        let chunk_x = coord.x * CHUNK_WIDTH as i32;
+        let chunk_z = coord.z * CHUNK_WIDTH as i32;
 
         let mut map = Vec::with_capacity(CHUNK_WIDTH * CHUNK_HEIGHT * CHUNK_WIDTH);
         for z in 0..CHUNK_WIDTH as i32 {

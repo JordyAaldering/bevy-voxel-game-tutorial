@@ -16,7 +16,7 @@ use bevy::prelude::*;
 #[cfg(since08)]
 #[derive(Component)]
 pub struct Chunk {
-    coord: ChunkCoord,
+    pub coord: ChunkCoord,
 }
 
 #[cfg(since19)]
@@ -64,10 +64,6 @@ pub struct ChunkData {
 impl Chunk {
     pub fn new(coord: ChunkCoord) -> Self {
         Self { coord }
-    }
-
-    pub fn coord(&self) -> ChunkCoord {
-        self.coord
     }
 }
 
@@ -124,10 +120,6 @@ impl ChunkData {
             #[cfg(since13)]
             generation_phase: ChunkGenerationPhase::HeightGeneration,
         }
-    }
-
-    pub fn coord(&self) -> ChunkCoord {
-        self.coord
     }
 
     pub fn entity(&self) -> Option<Entity> {
@@ -340,7 +332,7 @@ impl std::ops::IndexMut<VoxelCoord> for ChunkData {
 #[cfg(since14)]
 impl ChunkData {
     fn path(coord: ChunkCoord) -> PathBuf {
-        Path::new(SAVE_DIR).join(format!("chunk_{}_{}.bin", coord.x, coord.z))
+        Path::new(SAVE_DIR).join(coord.filename())
     }
 
     pub fn save(&self) {
