@@ -11,6 +11,7 @@ use crate::{
     VoxelAtlasAssets,
 };
 
+use better_default::Default;
 use bevy::{
     prelude::*,
     asset::uuid::Uuid,
@@ -25,34 +26,46 @@ const INVENTORY_POINTER: PointerId = PointerId::Custom(Uuid::from_u128(0x513fdb1
 pub struct CreativeInventoryPlugin;
 
 #[derive(Default, Resource)]
+pub struct CreativeInventorySettings {
+    /// Whether air is a pickable item in the creative inventory;
+    /// used for the structure editor.
+    pub show_air: bool,
+}
+
+#[derive(Default, Resource)]
 pub struct CreativeInventoryState {
     pub open: bool,
     cursor_was_locked: bool,
 }
 
-#[derive(Component)]
+#[derive(Clone, Default, Component)]
 struct CreativeInventoryRoot;
 
-#[derive(Component)]
+#[derive(Clone, Default, Component)]
 struct InventoryGrid;
 
 #[derive(Default, Resource)]
 pub struct HeldInventoryItem(pub Option<VoxelTypeItem>);
 
-#[derive(Component)]
-struct CreativeInventoryItem(VoxelTypeItem);
+#[derive(Clone, Default, Component)]
+struct CreativeInventoryItem(#[default(VoxelTypeItem::Air)] VoxelTypeItem);
 
-#[derive(Component)]
+#[derive(Clone, Default, Component)]
+struct CreativeInventoryIcon(#[default(VoxelTypeItem::Air)] VoxelTypeItem);
+
+#[derive(Clone, Default, Component)]
 struct CursorItemPreview;
 
 impl Plugin for CreativeInventoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CreativeInventoryState>()
+            .init_resource::<CreativeInventorySettings>()
             .init_resource::<HeldInventoryItem>()
             .add_systems(PostStartup, (
-                    spawn_creative_inventory, // .after(spawn_player),
-                    spawn_inventory_pointer,
-            ))
+                spawn_creative_inventory,
+                spawn_inventory_pointer,
+                populate_inventory_icons,
+            ).chain())
             .add_systems(First, (
                 forward_inventory_pointer
                     .in_set(PickingSystems::PostInput),
@@ -73,32 +86,40 @@ impl Plugin for CreativeInventoryPlugin {
 fn spawn_creative_inventory(
     mut commands: Commands,
     atlas: Res<VoxelAtlasAssets>,
-    voxel_atlas: Res<SharedVoxelAtlas>,
+    settings: Res<CreativeInventorySettings>,
     camera: Single<Entity, With<PlayerCamera>>,
 ) {
-    let items = BlockType::ALL
+    let mut items: Vec<_> = BlockType::ALL
         .into_iter()
         .map(VoxelTypeItem::Block)
-        .chain(TerrainType::ALL.into_iter().map(VoxelTypeItem::Terrain));
+        .chain(TerrainType::ALL.into_iter().map(VoxelTypeItem::Terrain))
+        .collect();
+    if settings.show_air {
+        items.insert(0, VoxelTypeItem::Air);
+    }
 
-    commands.spawn((
-        Name::new("Creative Inventory"),
-        CreativeInventoryRoot,
-        UiTargetCamera(*camera),
-        GlobalZIndex(10),
+    let item_scenes: Vec<Box<dyn Scene>> = items
+        .into_iter()
+        .map(|item| inventory_item(item, &atlas))
+        .collect();
+    let camera_entity = *camera;
+    let preview_image = atlas.image.clone();
+
+    commands.spawn_scene(bsn! {
+        #CreativeInventory
+        CreativeInventoryRoot
+        UiTargetCamera(camera_entity)
+        GlobalZIndex(10)
         Node {
             width: percent(100),
             height: percent(100),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             display: Display::None,
-            ..default()
-        },
-    ))
-    .with_children(|root| {
-        root.spawn((
-            Name::new("Cursor Item Preview"),
-            CursorItemPreview,
+        }
+        Children [
+            #CursorItemPreview
+            CursorItemPreview
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
@@ -106,133 +127,95 @@ fn spawn_creative_inventory(
                 width: px(36),
                 height: px(36),
                 display: Display::None,
-                ..default()
-            },
-            ImageNode::from_atlas_image(
-                atlas.image.clone(),
-                TextureAtlas {
-                    layout: atlas.layout.clone(),
-                    index: 0,
-                },
-            ),
-            GlobalZIndex(30),
-            Pickable::IGNORE,
-        ));
-
-        root.spawn((
-            Name::new("Inventory Panel"),
-            ZIndex(1),
+            }
+            ImageNode {
+                image: preview_image,
+            }
+            GlobalZIndex(30)
+            Pickable::IGNORE
+            --
+            #InventoryPanel
+            ZIndex(1)
             Node {
                 width: px(640),
                 max_width: percent(90),
                 height: percent(75),
                 max_height: px(560),
                 flex_direction: FlexDirection::Column,
-                padding: px(16).all(),
+                padding: UiRect::all(px(16)),
                 row_gap: px(12),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.08, 0.08, 0.08, 0.95)),
-        ))
-        .with_children(|panel| {
-            panel.spawn((
-                Text::new("Inventory"),
-                TextFont {
-                    font_size: 24.0.into(),
-                    ..default()
-                },
-            ));
-
-            panel.spawn((
-                Name::new("Inventory Grid"),
-                InventoryGrid,
-                ScrollPosition::default(),
+            }
+            BackgroundColor(Color::srgba(0.08, 0.08, 0.08, 0.95))
+            Children [
+                Text::new("Inventory")
+                TextFont { font_size: FontSize::Px(24.0) }
+                --
+                #InventoryGrid
+                InventoryGrid
+                ScrollPosition::default()
                 Node {
                     display: Display::Grid,
                     width: percent(100),
                     flex_grow: 1.0,
                     min_height: px(0),
-                    grid_template_columns: RepeatedGridTrack::flex(5, 1.0),
+                    grid_template_columns: RepeatedGridTrack::flex::<Vec<RepeatedGridTrack>>(5, 1.0),
                     column_gap: px(8),
                     row_gap: px(8),
                     overflow: Overflow::scroll_y(),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.02, 0.02, 0.02, 0.5)),
-            ))
-            .with_children(|grid| {
-                for item in items {
-                    let (voxel, name) = match item {
-                        VoxelTypeItem::Block(block) => (
-                            VoxelType::from_block(block),
-                            format!("{block:?}"),
-                        ),
-                        VoxelTypeItem::Terrain(terrain) => (
-                            VoxelType::from_terrain(terrain),
-                            format!("{terrain:?}"),
-                        ),
-                        VoxelTypeItem::Air => unreachable!(),
-                    };
-
-                    let texture_index = voxel_atlas.0.icon(voxel);
-
-                    grid.spawn((
-                        CreativeInventoryItem(item),
-                        Node {
-                            height: px(88),
-                            flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            row_gap: px(4),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.2, 0.2, 0.2, 0.9)),
-                    ))
-                    .observe(on_inventory_item_clicked)
-                    .with_children(|cell| {
-                        cell.spawn((
-                            ImageNode::from_atlas_image(
-                                atlas.image.clone(),
-                                TextureAtlas {
-                                    layout: atlas.layout.clone(),
-                                    index: texture_index,
-                                },
-                            ),
-                            Node {
-                                width: px(44),
-                                height: px(44),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ));
-
-                        cell.spawn((
-                            Text::new(name),
-                            TextFont {
-                                font_size: 12.0.into(),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ));
-                    });
                 }
-            });
-        });
-
-        root.spawn((
-            Name::new("Inventory Backdrop"),
+                BackgroundColor(Color::srgba(0.02, 0.02, 0.02, 0.5))
+                Children [{ item_scenes }]
+            ]
+            --
+            #InventoryBackdrop
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
                 right: px(0),
                 top: px(0),
                 bottom: px(0),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0)),
-        ))
-        .observe(clear_held_item);
+            }
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0))
+            on(clear_held_item)
+        ]
     });
+}
+
+fn inventory_item(
+    item: VoxelTypeItem,
+    atlas: &VoxelAtlasAssets,
+) -> Box<dyn Scene> {
+    let name = match item {
+        VoxelTypeItem::Block(block) => format!("{block:?}"),
+        VoxelTypeItem::Terrain(terrain) => format!("{terrain:?}"),
+        VoxelTypeItem::Air => "Air".into(),
+    };
+    let image = atlas.image.clone();
+    Box::new(bsn! {
+        CreativeInventoryItem(item)
+        Node {
+            height: px(88),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            row_gap: px(4),
+        }
+        BackgroundColor(Color::srgba(0.2, 0.2, 0.2, 0.9))
+        on(on_inventory_item_clicked)
+        Children [
+            CreativeInventoryIcon(item)
+            ImageNode { image }
+            Node {
+                width: px(44),
+                height: px(44),
+            }
+            Pickable::IGNORE
+            --
+            Text::new(name)
+            TextFont { font_size: FontSize::Px(12.0) }
+            Pickable::IGNORE
+        ]
+    })
 }
 
 fn on_inventory_item_clicked(
@@ -363,6 +346,7 @@ fn update_cursor_preview(
     game_cursor: Res<GameCursor>,
     atlas: Res<VoxelAtlasAssets>,
     voxel_atlas: Res<SharedVoxelAtlas>,
+    asset_server: Res<AssetServer>,
     preview: Single<(&mut Node, &mut ImageNode), With<CursorItemPreview>>,
 ) {
     let (mut node, mut image) = preview.into_inner();
@@ -380,19 +364,7 @@ fn update_cursor_preview(
     node.display = Display::Flex;
     node.left = px(position.x + 16.0);
     node.top = px(position.y + 16.0);
-
-    let voxel: VoxelType = item.into();
-    let texture_index = voxel_atlas.0.icon(voxel);
-
-    if image.texture_atlas.as_ref().is_none_or(|atlas| atlas.index != texture_index) {
-        *image = ImageNode::from_atlas_image(
-            atlas.image.clone(),
-            TextureAtlas {
-                layout: atlas.layout.clone(),
-                index: texture_index,
-            },
-        );
-    }
+    *image = inventory_icon(item, &atlas, &voxel_atlas, &asset_server);
 }
 
 fn toggle_creative_inventory(
@@ -482,12 +454,12 @@ pub struct Hotbar {
 
 /// GUI component for a single hotbar slot, which holds the icon of the block
 /// and a visual indicator if it is selected.
-#[derive(Component)]
+#[derive(Component, Clone, Default)]
 struct HotbarSlot {
     index: usize,
 }
 
-#[derive(Component)]
+#[derive(Component, Clone, Default)]
 struct HotbarIcon {
     index: usize,
 }
@@ -522,73 +494,92 @@ fn spawn_hotbar(
     mut commands: Commands,
     hotbar: Res<Hotbar>,
     atlas: Res<VoxelAtlasAssets>,
-    voxel_atlas: Res<SharedVoxelAtlas>,
     camera: Single<Entity, With<PlayerCamera>>,
 ) {
-    commands.spawn((
-        UiTargetCamera(*camera),
-        GlobalZIndex(20),
-        Pickable::IGNORE,
+    let slots: Vec<Box<dyn Scene>> = hotbar.slots
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(index, _)| {
+            let image = atlas.image.clone();
+            Box::new(bsn! {
+                HotbarSlot { index }
+                Node {
+                    width: px(48),
+                    height: px(48),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                }
+                BackgroundColor(Color::srgba(0.3, 0.3, 0.3, 0.9))
+                on(on_hotbar_slot_clicked)
+                Children [
+                    HotbarIcon { index }
+                    ImageNode { image }
+                    Node {
+                        width: px(36),
+                        height: px(36),
+                    }
+                    Pickable::IGNORE
+                ]
+            }) as Box<dyn Scene>
+        })
+        .collect();
+    let camera_entity = *camera;
+
+    commands.spawn_scene(bsn! {
+        UiTargetCamera(camera_entity)
+        GlobalZIndex(20)
+        Pickable::IGNORE
         Node {
             width: percent(100),
             height: percent(100),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::FlexEnd,
             align_items: AlignItems::Center,
-            padding: px(24).bottom(),
-            ..default()
-        },
-    ))
-    .with_children(|ui| {
-        ui.spawn((
-            Name::new("Hotbar"),
+            padding: UiRect::bottom(px(24)),
+        }
+        Children [
+            #Hotbar
             Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: px(4),
-                padding: px(4).all(),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.05, 0.8)),
-        ))
-        .with_children(|bar| {
-            for (index, slot) in hotbar.slots.iter().copied().enumerate() {
-                let voxel_type: VoxelType = slot.into();
-
-                let texture_index = voxel_atlas.0.icon(voxel_type);
-
-                bar.spawn((
-                    HotbarSlot { index },
-                    Node {
-                        width: px(48),
-                        height: px(48),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.3, 0.3, 0.3, 0.9)),
-                ))
-                .observe(on_hotbar_slot_clicked)
-                .with_children(|slot| {
-                    slot.spawn((
-                        HotbarIcon { index },
-                        ImageNode::from_atlas_image(
-                            atlas.image.clone(),
-                            TextureAtlas {
-                                layout: atlas.layout.clone(),
-                                index: texture_index,
-                            },
-                        ),
-                        Node {
-                            width: px(36),
-                            height: px(36),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ));
-                });
+                padding: UiRect::all(px(4)),
             }
-        });
+            BackgroundColor(Color::srgba(0.05, 0.05, 0.05, 0.8))
+            Children [{ slots }]
+        ]
     });
+}
+
+fn populate_inventory_icons(
+    atlas: Res<VoxelAtlasAssets>,
+    voxel_atlas: Res<SharedVoxelAtlas>,
+    asset_server: Res<AssetServer>,
+    mut icons: Query<(&CreativeInventoryIcon, &mut ImageNode)>,
+) {
+    for (icon, mut image) in &mut icons {
+        *image = inventory_icon(icon.0, &atlas, &voxel_atlas, &asset_server);
+    }
+}
+
+fn inventory_icon(
+    item: VoxelTypeItem,
+    atlas: &VoxelAtlasAssets,
+    voxel_atlas: &SharedVoxelAtlas,
+    asset_server: &AssetServer,
+) -> ImageNode {
+    if item == VoxelTypeItem::Air {
+        ImageNode::new(asset_server.load("items/air.png"))
+    } else {
+        let voxel: VoxelType = item.into();
+        ImageNode::from_atlas_image(
+            atlas.image.clone(),
+            TextureAtlas {
+                layout: atlas.layout.clone(),
+                index: voxel_atlas.0.icon(voxel),
+            },
+        )
+    }
 }
 
 fn on_hotbar_slot_clicked(
@@ -610,7 +601,9 @@ fn on_hotbar_slot_clicked(
 
 fn update_hotbar_icons(
     hotbar: Res<Hotbar>,
+    atlas: Res<VoxelAtlasAssets>,
     voxel_atlas: Res<SharedVoxelAtlas>,
+    asset_server: Res<AssetServer>,
     mut icons: Query<(&HotbarIcon, &mut ImageNode)>,
 ) {
     if !hotbar.is_changed() {
@@ -618,12 +611,7 @@ fn update_hotbar_icons(
     }
 
     for (icon, mut image) in &mut icons {
-        let voxel: VoxelType = hotbar.slots[icon.index].into();
-        let texture_index = voxel_atlas.0.icon(voxel);
-
-        if let Some(texture_atlas) = image.texture_atlas.as_mut() {
-            texture_atlas.index = texture_index;
-        }
+        *image = inventory_icon(hotbar.slots[icon.index], &atlas, &voxel_atlas, &asset_server);
     }
 }
 

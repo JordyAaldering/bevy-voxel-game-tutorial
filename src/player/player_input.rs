@@ -230,10 +230,12 @@ fn get_movement_input(
 fn draw_selected_voxel(
     mut gizmos: Gizmos,
     world: Res<crate::VoxelWorld>,
+    #[cfg(since19)] air: Res<crate::ExplicitAirBlocks>,
     camera: Single<&GlobalTransform, With<PlayerCamera>>,
 ) {
     let Some(crate::VoxelHit { coord, direction }) = crate::raycast::find_voxel(
-        |pos| world.is_solid(pos),
+        #[cfg(until18)] |pos| world.is_solid(pos),
+        #[cfg(since19)] |pos| world.is_solid(pos) || air.coords.contains(&pos),
         camera.translation(),
         camera.forward(),
         INTERACTION_DISTANCE,
@@ -299,6 +301,7 @@ fn break_place_block(
     mut world: ResMut<crate::VoxelWorld>,
     camera: Single<&GlobalTransform, With<PlayerCamera>>,
     hotbar: Res<crate::Hotbar>,
+    mut air: ResMut<crate::ExplicitAirBlocks>,
 ) {
     let do_break = mouse.just_pressed(MouseButton::Left);
     let do_place = mouse.just_pressed(MouseButton::Right);
@@ -310,21 +313,29 @@ fn break_place_block(
     let look = camera.forward();
 
     if let Some(crate::VoxelHit { coord, direction }) = crate::raycast::find_voxel(
-        |pos| world.is_solid(pos),
+        |pos| world.is_solid(pos) || air.coords.contains(&pos),
         origin,
         look,
         INTERACTION_DISTANCE,
     ) {
         trace!("Hit {:?} at {:?}", coord, direction);
         if do_break {
+            if air.enabled && !air.coords.remove(&coord) && world.is_solid(coord) {
+                air.coords.insert(coord);
+            }
+
             world.set_voxel(&mut commands, coord, crate::VoxelType::AIR);
         } else /* if do_place */ {
             let neighbor = coord + direction;
             if world.get_voxel(neighbor).is_some() {
                 let voxel_type: crate::VoxelType = hotbar.selected().into();
-                if voxel_type == crate::VoxelType::AIR {
-                    // Can't place air, so don't do anything
-                    return;
+
+                if air.enabled {
+                    if voxel_type.is_air() {
+                        air.coords.insert(neighbor);
+                    } else {
+                        air.coords.remove(&neighbor);
+                    }
                 }
 
                 world.set_voxel(&mut commands, neighbor, voxel_type);

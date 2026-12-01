@@ -2,6 +2,8 @@ use crate::*;
 
 #[allow(unused_imports)]
 use std::sync::Arc;
+#[cfg(since19)]
+use std::collections::HashSet;
 
 use better_default::Default;
 #[allow(unused_imports)]
@@ -28,7 +30,19 @@ const CHUNK_LOAD_RADIUS: i32 = 7;
 pub const CHUNK_DESPAWN_PADDING: f32 = CHUNK_WIDTH as f32 * 0.5;
 
 #[derive(Default)]
-pub struct VoxelWorldPlugin;
+pub struct VoxelWorldPlugin {
+    #[default(true)]
+    generate_world: bool,
+}
+
+impl VoxelWorldPlugin {
+    #[allow(dead_code)]
+    pub fn empty_world() -> Self {
+        Self {
+            generate_world: false,
+        }
+    }
+}
 
 #[cfg(until07)]
 type TChunkData = ChunkData;
@@ -40,6 +54,68 @@ type TChunkData = Arc<ChunkData>;
 #[derive(Default, Resource)]
 pub struct VoxelWorld {
     pub chunks: HashMap<ChunkCoord, TChunkData>,
+}
+
+#[cfg(since19)]
+#[derive(Default, Resource)]
+pub struct ExplicitAirBlocks {
+    pub enabled: bool,
+    pub coords: HashSet<WorldCoord>,
+}
+
+#[cfg(since19)]
+impl ExplicitAirBlocks {
+    #[allow(dead_code)]
+    pub fn enabled() -> Self {
+        Self {
+            enabled: true,
+            coords: HashSet::new(),
+        }
+    }
+}
+
+#[cfg(since19)]
+const EMPTY_WORLD_CHUNK_RADIUS: i32 = 2;
+
+#[cfg(since19)]
+fn spawn_empty_world_chunks(
+    mut commands: Commands,
+    mut world: ResMut<VoxelWorld>,
+    material: Res<ChunkMaterial>,
+) {
+    let radius = EMPTY_WORLD_CHUNK_RADIUS;
+    for z in -radius..=radius {
+        for x in -radius..=radius {
+            let coord = ChunkCoord::new(x, z);
+            if let Some(entity) = world.spawn_empty_chunk(&mut commands, coord) {
+                commands.entity(entity).insert(MeshMaterial3d(material.0.clone()));
+            }
+        }
+    }
+}
+
+#[cfg(since19)]
+fn spawn_empty_chunks_around_player(
+    mut commands: Commands,
+    mut world: ResMut<VoxelWorld>,
+    material: Res<ChunkMaterial>,
+    player: Single<&Transform, With<Player>>,
+) {
+    let center = ChunkCoord::from_position(player.translation.x, player.translation.z);
+    let radius = EMPTY_WORLD_CHUNK_RADIUS;
+    let coords: Vec<_> = (-radius..=radius)
+        .flat_map(|z| {
+            (-radius..=radius).map(move |x| {
+                ChunkCoord::new(center.x + x, center.z + z)
+            })
+        })
+        .collect();
+
+    for coord in coords {
+        if let Some(entity) = world.spawn_empty_chunk(&mut commands, coord) {
+            commands.entity(entity).insert(MeshMaterial3d(material.0.clone()));
+        }
+    }
 }
 
 /// Marker component for a chunk that is currently being meshed on another thread.
@@ -57,6 +133,8 @@ pub struct ChunkMaterial(pub Handle<StandardMaterial>);
 impl Plugin for VoxelWorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VoxelWorld>();
+        #[cfg(since19)]
+        app.init_resource::<ExplicitAirBlocks>();
         app.add_systems(PreStartup, setup_chunk_material);
 
         #[cfg(only05)]
@@ -80,17 +158,27 @@ impl Plugin for VoxelWorldPlugin {
                 ).chain()
             );
 
-        #[cfg(since13)]
-        app.add_systems(Update,
-            (
+        #[cfg(since19)]
+        {
+            app.add_observer(on_chunk_data_changed);
+
+            if self.generate_world {
+                app.add_systems(Update, (
                     spawn_chunks_around_player,
                     retire_distant_chunks,
                     despawn_retired_chunks,
                     poll_chunk_generation_tasks,
                     start_chunk_generation_tasks,
-                ).chain()
-            )
-            .add_observer(on_chunk_data_changed);
+                ).chain());
+            } else {
+                app.add_systems(Startup, spawn_empty_world_chunks)
+                .add_systems(Update, (
+                    spawn_empty_chunks_around_player,
+                    poll_chunk_generation_tasks,
+                    start_chunk_generation_tasks,
+                ).chain());
+            }
+        }
     }
 }
 
@@ -318,6 +406,30 @@ impl std::ops::IndexMut<&Chunk> for VoxelWorld {
 
 #[cfg(since13)]
 impl VoxelWorld {
+    #[cfg(since19)]
+    pub fn spawn_empty_chunk(
+        &mut self,
+        commands: &mut Commands,
+        coord: ChunkCoord,
+    ) -> Option<Entity> {
+        if self.chunks.contains_key(&coord) {
+            return None;
+        }
+
+        let entity = commands.spawn((
+            Name::new(format!("Chunk {coord}")),
+            Transform::from_translation(coord.position()),
+            InheritedVisibility::default(),
+            Chunk::new(coord),
+            NeedsGenerationCheck,
+        )).id();
+        let mut chunk = ChunkData::new(coord, entity);
+        chunk.generation_phase = ChunkGenerationPhase::Done;
+        self.add_chunk(coord, Arc::new(chunk));
+
+        Some(entity)
+    }
+
     pub fn spawn_chunk(&mut self, commands: &mut Commands, coord: ChunkCoord) -> Entity {
         let entity = commands.spawn((
             Name::new(format!("Chunk {coord}")),

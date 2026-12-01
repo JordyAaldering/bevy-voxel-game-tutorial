@@ -51,6 +51,8 @@ The image is useful for visual inspection, but it does not replace automated tes
 Add tests for important properties of the noise function, such as deterministic output for a fixed seed and position, and different output when the seed changes.
 Also test the settings and chunk-sampling helpers so their world-coordinate mapping agrees across chunk boundaries.
 
+Research QuickCheck for Rust? (If it is even applicable to our game.)
+
 ## Tuning noise
 
 A single noise layer gives broad, smooth shapes.

@@ -47,18 +47,26 @@ use crate::{
     voxel_world::*,
 };
 
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs,
+    io,
+    path::{Path, PathBuf},
+};
 
 use bevy::{
     prelude::*,
-    platform::collections::HashMap,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
+use bevy_inspector_egui::bevy_egui::{
+    EguiContexts, EguiPlugin, EguiPrimaryContextPass,
+};
+use bevy_inspector_egui::egui;
 
 pub const CHUNK_WIDTH: usize = 64;
 pub const CHUNK_HEIGHT: usize = 32;
 
-const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/strucuture_editor");
+const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/structure_editor");
+const STRUCTURE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/structures");
 
 mod voxel {
     /// A compact representation of a voxel type.
@@ -303,8 +311,17 @@ mod voxel {
 }
 
 #[derive(Resource, Default)]
-struct StructureWorld {
-    voxels: HashMap<WorldCoord, StructureVoxel>,
+struct StructureEditorState {
+    path: Option<PathBuf>,
+    status: String,
+    action: Option<StructureEditorAction>,
+}
+
+#[derive(Clone, Copy)]
+enum StructureEditorAction {
+    New,
+    Load,
+    Save,
 }
 
 /// Global world state, stored in `world.bin`.
@@ -354,18 +371,32 @@ fn main() -> AppExit {
                 .set(ImagePlugin::default_nearest()),
             ScreenshotPlugin::default(),
             SettingsPlugin::default(),
-            GameModePlugin::default(),
+            GameModePlugin::spectator(),
+            EguiPlugin::default(),
             PlayerPlugin::default(),
             PhysicsPlugin::default(),
+            VoxelWorldPlugin::empty_world(),
+            GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,
         ))
+        .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
+        .insert_resource(CreativeInventorySettings { show_air: true })
+        .insert_resource(Hotbar::default())
+        .insert_resource(ExplicitAirBlocks::enabled())
+        .init_resource::<StructureEditorState>()
         .add_systems(Startup, (
             global_illumination.spawn(),
         ))
+        .add_systems(PostStartup, (
+            initialize_structure_editor,
+        ))
+        .add_systems(EguiPrimaryContextPass, structure_editor_menu)
         .add_systems(Update, (
             draw_origin,
+            draw_explicit_air,
+            handle_structure_editor_actions,
         ))
         .run()
 }
@@ -409,4 +440,263 @@ fn draw_origin(mut gizmos: Gizmos) {
             .with_scale(Vec3::splat(0.15)),
         Color::WHITE,
     );
+}
+
+fn draw_explicit_air(
+    mut gizmos: Gizmos,
+    air: Res<ExplicitAirBlocks>,
+) {
+    for coord in &air.coords {
+        gizmos.cube(
+            Transform::from_translation(coord.position() + Vec3::splat(0.5))
+                .with_scale(Vec3::splat(0.98)),
+            Color::srgba(0.25, 0.75, 1.0, 0.75),
+        );
+    }
+}
+
+fn initialize_structure_editor(
+    mut commands: Commands,
+    mut world: ResMut<VoxelWorld>,
+    mut player: Single<&mut Transform, With<Player>>,
+    mut camera: Single<&mut Transform, (With<PlayerCamera>, Without<Player>)>,
+) {
+    player.translation = vec3(4.0, 4.0, 4.0);
+    player.rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
+    camera.rotation = Quat::from_rotation_x(-0.6);
+
+    world.set_voxel(
+        &mut commands,
+        WorldCoord::ZERO,
+        VoxelType::from_block(BlockType::Log),
+    );
+}
+
+fn handle_structure_editor_actions(
+    mut commands: Commands,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut world: ResMut<VoxelWorld>,
+    material: Res<ChunkMaterial>,
+    mut state: ResMut<StructureEditorState>,
+    mut air: ResMut<ExplicitAirBlocks>,
+) {
+    let action = if keyboard.just_pressed(KeyCode::F4) {
+        Some(StructureEditorAction::New)
+    } else if keyboard.just_pressed(KeyCode::F3) {
+        Some(StructureEditorAction::Load)
+    } else if keyboard.just_pressed(KeyCode::F2) {
+        Some(StructureEditorAction::Save)
+    } else {
+        state.action.take()
+    };
+    let Some(action) = action else {
+        return;
+    };
+
+    if matches!(action, StructureEditorAction::New) {
+        match replace_structure(&mut commands, &mut world, &material, &Structure { voxels: vec![] })
+            .and_then(|_| {
+                world.set_voxel(
+                    &mut commands,
+                    WorldCoord::ZERO,
+                    VoxelType::from_block(BlockType::Log),
+                );
+                Ok(())
+            })
+        {
+            Ok(()) => {
+                state.path = None;
+                air.coords.clear();
+                state.status = "New structure".into();
+            }
+            Err(error) => state.status = format!("Failed to create structure: {error}"),
+        }
+    }
+
+    if matches!(action, StructureEditorAction::Save) {
+        let path = state.path.clone().or_else(|| {
+            rfd::FileDialog::new()
+                .set_directory(STRUCTURE_DIR)
+                .add_filter("Structure", &["json"])
+                .save_file()
+        });
+
+        if let Some(path) = path {
+            match save_structure(&world, &air.coords, &path) {
+                Ok(voxel_count) => {
+                    state.status = format!("Saved {voxel_count} voxels to {}", path.display());
+                    state.path = Some(path);
+                }
+                Err(error) => state.status = format!("Failed to save structure: {error}"),
+            }
+        }
+    }
+
+    if matches!(action, StructureEditorAction::Load) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_directory(STRUCTURE_DIR)
+            .add_filter("Structure", &["json"])
+            .pick_file()
+        else {
+            return;
+        };
+
+        match load_structure(&path) {
+            Ok(structure) => match replace_structure(
+                &mut commands,
+                &mut world,
+                &material,
+                &structure,
+            ) {
+                Ok(voxel_count) => {
+                    air.coords = structure.voxels
+                        .into_iter()
+                        .filter(|voxel| matches!(voxel.voxel, VoxelTypeItem::Air))
+                        .map(|voxel| voxel.pos)
+                        .collect();
+                    state.status = format!(
+                        "Loaded {voxel_count} voxels from {}",
+                        path.display(),
+                    );
+                    state.path = Some(path);
+                }
+                Err(error) => state.status = format!("Failed to load structure: {error}"),
+            },
+            Err(error) => state.status = format!("Failed to load structure: {error}"),
+        }
+    }
+}
+
+fn structure_editor_menu(
+    mut contexts: EguiContexts,
+    mut state: ResMut<StructureEditorState>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    let mut root = egui::Ui::new(
+        ctx.clone(),
+        "structure_editor".into(),
+        egui::UiBuilder::new()
+            .layer_id(egui::LayerId::background())
+            .max_rect(ctx.viewport_rect()),
+    );
+
+    egui::Panel::top("structure_editor_menu").show(&mut root, |ui| {
+        ui.horizontal(|ui| {
+            if ui.button("New  F4").clicked() {
+                state.action = Some(StructureEditorAction::New);
+            }
+            if ui.button("Load  F3").clicked() {
+                state.action = Some(StructureEditorAction::Load);
+            }
+            if ui.button("Save  F2").clicked() {
+                state.action = Some(StructureEditorAction::Save);
+            }
+
+            if !state.status.is_empty() {
+                ui.separator();
+                ui.label(&state.status);
+            }
+        });
+    });
+
+    Ok(())
+}
+
+fn save_structure(
+    world: &VoxelWorld,
+    air: &std::collections::HashSet<WorldCoord>,
+    path: &Path,
+) -> Result<usize, String> {
+    let mut voxels = Vec::new();
+    for (chunk_coord, chunk) in &world.chunks {
+        for (local, voxel) in chunk.iter() {
+            if voxel.is_air() {
+                continue;
+            }
+
+            for pos in air {
+                if world.get_voxel(*pos).is_some_and(|voxel| voxel.is_air()) {
+                    voxels.push(StructureVoxel {
+                        pos: *pos,
+                        voxel: VoxelTypeItem::Air,
+                        direction: None,
+                        probability: None,
+                    });
+                }
+            }
+
+            voxels.push(StructureVoxel {
+                pos: WorldCoord::from(*chunk_coord, local),
+                voxel: voxel
+                    .unpack()
+                    .map_err(|error| format!("Invalid voxel in world: {error}"))?,
+                direction: None,
+                probability: None,
+            });
+        }
+    }
+
+    voxels.sort_by_key(|voxel| <[i32; 3]>::from(voxel.pos));
+    let count = voxels.len();
+    let json = serde_json::to_string_pretty(&Structure { voxels })
+        .map_err(|error| format!("Failed to encode structure: {error}"))?;
+    let mut bytes = json.into_bytes();
+    bytes.push(b'\n');
+    write_atomic(path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(count)
+}
+
+fn load_structure(path: &Path) -> Result<Structure, String> {
+    let json = fs::read_to_string(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_json::from_str(&json)
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn replace_structure(
+    commands: &mut Commands,
+    world: &mut VoxelWorld,
+    material: &ChunkMaterial,
+    structure: &Structure,
+) -> Result<usize, String> {
+    for voxel in &structure.voxels {
+        if !voxel.pos.in_bounds() {
+            return Err(format!(
+                "Voxel {} is outside the supported vertical range 0..{}",
+                voxel.pos,
+                CHUNK_HEIGHT - 1,
+            ));
+        }
+    }
+
+    for voxel in &structure.voxels {
+        let chunk = voxel.pos.chunk_coord();
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let coord = ChunkCoord::new(chunk.x + dx, chunk.z + dz);
+                if let Some(entity) = world.spawn_empty_chunk(commands, coord) {
+                    commands.entity(entity).insert(MeshMaterial3d(material.0.clone()));
+                }
+            }
+        }
+    }
+
+    for chunk_coord in world.chunks.keys().copied().collect::<Vec<_>>() {
+        let Some(chunk) = world.get_chunk(chunk_coord) else {
+            continue;
+        };
+        let solid_coords: Vec<_> = chunk.iter()
+            .filter(|(_, voxel)| !voxel.is_air())
+            .map(|(local, _)| WorldCoord::from(chunk_coord, local))
+            .collect();
+        for coord in solid_coords {
+            world.set_voxel(commands, coord, VoxelType::AIR);
+        }
+    }
+
+    for voxel in &structure.voxels {
+        world.set_voxel(commands, voxel.pos, voxel.voxel.into());
+    }
+
+    Ok(structure.voxels.len())
 }

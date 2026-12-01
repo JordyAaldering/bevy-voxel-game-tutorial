@@ -53,7 +53,7 @@ impl std::ops::Add<CompassOctant> for ChunkCoord {
     fn add(self, rhs: CompassOctant) -> Self::Output {
         match rhs {
             CompassOctant::North     => Self::new(self.x + 0, self.z + 1),
-            CompassOctant::NorthEast => Self::new(self.z + 1, self.x + 1),
+            CompassOctant::NorthEast => Self::new(self.x + 1, self.z + 1),
             CompassOctant::East      => Self::new(self.x + 1, self.z + 0),
             CompassOctant::SouthEast => Self::new(self.x + 1, self.z - 1),
             CompassOctant::South     => Self::new(self.x + 0, self.z - 1),

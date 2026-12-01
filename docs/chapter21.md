@@ -15,3 +15,29 @@ For this, we need to add a new binary to our project, which will be the structur
 This editor needs a creative mode player, which can fly around and place blocks.
 It needs some way to save and load a structure from a file.
 Because the origin is important for determining where the structure is placed in the world, we also need to show this point.
+
+The editor reuses the game's player, physics, inventory, hotbar, raycasting, voxel meshing,
+and block placement systems. It uses a small egui top menu bar without the docked inspector,
+hierarchy, resources, or alternate editor camera. The editor runs the existing voxel world
+plugin in an empty-world mode, which supplies air-filled chunks instead of generating terrain.
+
+Run the editor with:
+
+```sh
+cargo run --bin structure_editor
+```
+
+It starts in spectator mode with one log block at the structure origin. Press **E** to
+choose a voxel and use the mouse to place or remove voxels. The menu at the top of the
+screen provides **New**, **Load**, and **Save** actions. The existing **F4**, **F3**,
+and **F2** shortcuts remain available as alternatives. The coloured gizmo marks the origin.
+
+Select **Air** in the creative inventory and click a hotbar slot to assign it. Air cells
+are shown as blue wireframe boxes, and they remain selectable like solid voxels. Removing a
+solid voxel or placing Air creates an explicit air entry in the structure. It is different
+from an unspecified coordinate: when the structure is later placed in the game, the explicit
+air cell clears whatever terrain or blocks already occupy that location. Left-click an air
+cell to remove that explicit entry.
+
+Structures are saved in the same JSON format as the files in `assets/structures`, so a
+file saved by the editor can be loaded directly by the game.

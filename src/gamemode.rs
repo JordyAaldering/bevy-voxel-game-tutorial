@@ -7,6 +7,15 @@ pub struct GameModePlugin {
     starting_gamemode: GameMode,
 }
 
+impl GameModePlugin {
+    #[allow(dead_code)]
+    pub fn spectator() -> Self {
+        Self {
+            starting_gamemode: GameMode::Spectator,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Resource)]
 pub enum GameMode {
     Survival,
