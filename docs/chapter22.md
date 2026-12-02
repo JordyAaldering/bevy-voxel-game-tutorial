@@ -1,4 +1,4 @@
-# Non-Voxel Meshes/Objects?
+# 3D models
 
 Replace our tree structure with an actual tree mesh.
 
