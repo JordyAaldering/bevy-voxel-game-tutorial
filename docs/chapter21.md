@@ -44,3 +44,7 @@ cell to remove that explicit entry.
 
 Structures are saved in the same JSON format as the files in `assets/structures`, so a
 file saved by the editor can be loaded directly by the game.
+
+## Placing multiple structures
+
+Define per-biome what structures can be placed, where, and how often.
