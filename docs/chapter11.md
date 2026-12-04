@@ -16,6 +16,8 @@ What we can do is to a browser-based debug dashboard.
 https://github.com/tokio-rs/axum/blob/main/examples/websockets/src/main.rs
 https://docs.rs/axum/latest/axum/extract/ws/
 
+TODO: convert to toml
+
 ```bash
 cargo add axum --features ws
 cargo add tokio --features rt-multi-thread,macros,net,sync,time

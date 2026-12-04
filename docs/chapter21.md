@@ -1,5 +1,8 @@
 # Structure editor
 
+TODO: trees should always be 'save as' always, not overwrite the loaded file
+TODO: should be possible to build below the origin.
+
 Trees look a bit weird in our marching cube terrain, because they are made of cubes.
 Later, we'll replace them with a mesh, but that would mean we no longer have any structures.
 So, before replacing them, it would be nice to have some other structures in the world, like houses.
