@@ -6,7 +6,10 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 const SURFACE_SALT: u64 = 0x5352_4641_4345;
+#[cfg(until20)]
 const TREE_SALT: u64 = 0x5452_4545;
+#[cfg(since21)]
+const STRUCTURE_SALT: u64 = 0x5354_5255_4354;
 const TEMPERATURE_SEED_OFFSET: i32 = 0x7E57;
 const HUMIDITY_SEED_OFFSET: i32 = 0x4801;
 const CAVE_SEED_OFFSET: i32 = 0xCA7E;
@@ -32,7 +35,12 @@ pub struct Biome {
     #[cfg(since19)]
     pub subsurface: TerrainType,
     /// Probability of a tree on each surface column, between 0.0 and 1.0.
+    #[cfg(until20)]
     pub tree_density: f32,
+    /// Structures that may be placed in this biome.
+    #[cfg(since21)]
+    #[serde(default)]
+    pub structures: Vec<StructurePlacement>,
 }
 
 /// Noise that decides which biome applies where.
@@ -78,7 +86,10 @@ pub struct Column {
     pub subsurface: VoxelType,
     #[cfg(since19)]
     pub subsurface: TerrainType,
+    #[cfg(until20)]
     pub tree_density: f32,
+    #[cfg(since21)]
+    pub structures: Vec<StructurePlacement>,
 }
 
 impl WorldConfig {
@@ -184,7 +195,10 @@ impl WorldConfig {
             height,
             surface: chosen.surface,
             subsurface: chosen.subsurface,
+            #[cfg(until20)]
             tree_density: chosen.tree_density,
+            #[cfg(since21)]
+            structures: chosen.structures.clone(),
         }
     }
 
@@ -197,8 +211,25 @@ impl WorldConfig {
     }
 
     /// Whether a tree grows in this column, given the column's biome.
+    #[cfg(until20)]
     pub fn has_tree(&self, column: &Column, x: i32, z: i32) -> bool {
         hash01(self.seed, x, z, TREE_SALT) < column.tree_density
+    }
+
+    /// Which structures are placed in this column, given the column's biome.
+    #[cfg(since21)]
+    pub fn placed_structures(&self, column: &Column, x: i32, z: i32) -> Vec<PlacedStructure> {
+        column.structures.iter().enumerate().filter_map(|(index, structure)| {
+            let placed = match structure.placement {
+                StructurePlacementStrategy::Density(density) => {
+                    hash01(self.seed, x, z, STRUCTURE_SALT.wrapping_add(index as u64)) < density
+                }
+            };
+            placed.then(|| PlacedStructure {
+                asset: structure.asset.clone(),
+                origin: WorldCoord::new(x, column.height as i32 + 1, z),
+            })
+        }).collect()
     }
 }
 
@@ -261,7 +292,13 @@ impl Default for WorldConfig {
                         #[cfg(all(since17, until18))] { VoxelType::Dirt }
                         #[cfg(since19)] { TerrainType::Dirt }
                     },
+                    #[cfg(until20)]
                     tree_density: 0.004,
+                    #[cfg(since21)]
+                    structures: vec![StructurePlacement {
+                        asset: StructureAsset::Voxel("house".into()),
+                        placement: StructurePlacementStrategy::Density(0.0001),
+                    }],
                 },
                 Biome {
                     name: "desert".into(),
@@ -281,7 +318,13 @@ impl Default for WorldConfig {
                         #[cfg(all(since17, until18))] { VoxelType::Sand }
                         #[cfg(since19)] { TerrainType::Sand }
                     },
+                    #[cfg(until20)]
                     tree_density: 0.0,
+                    #[cfg(since21)]
+                    structures: vec![StructurePlacement {
+                        asset: StructureAsset::Voxel("house".into()),
+                        placement: StructurePlacementStrategy::Density(0.0001),
+                    }],
                 },
                 Biome {
                     name: "mountains".into(),
@@ -302,7 +345,10 @@ impl Default for WorldConfig {
                         #[cfg(all(since17, until18))] { VoxelType::Stone }
                         #[cfg(since19)] { TerrainType::Stone }
                     },
+                    #[cfg(until20)]
                     tree_density: 0.0005,
+                    #[cfg(since21)]
+                    structures: vec![],
                 },
             ],
         }

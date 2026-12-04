@@ -127,7 +127,10 @@ pub enum ChunkGenerationResult {
 #[cfg(since16)]
 pub enum ChunkGenerationResult {
     Data(ChunkGenerationPhase, Box<ChunkData>),
+    #[cfg(until20)]
     Structures(Vec<WorldCoord>),
+    #[cfg(since21)]
+    Structures(Vec<PlacedStructure>),
     #[cfg(until18)]
     Mesh(Mesh),
     #[cfg(since19)]

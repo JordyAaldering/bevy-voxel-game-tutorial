@@ -47,4 +47,18 @@ file saved by the editor can be loaded directly by the game.
 
 ## Placing multiple structures
 
-Define per-biome what structures can be placed, where, and how often.
+Biomes define a set of structures and a placement strategy for each one. A structure
+asset can be a voxel structure or a mesh; for now, placement supports a density
+per surface column:
+
+```json
+"structures": [
+  {
+    "asset": { "voxel": "house" },
+    "placement": { "density": 0.001 }
+  }
+]
+```
+
+The plains and desert use `house.json`, while the mountains and other biomes can
+configure a different set. Trees are no longer a biome-wide special case.

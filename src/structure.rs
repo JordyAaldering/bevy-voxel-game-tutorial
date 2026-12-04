@@ -2,12 +2,19 @@ use crate::*;
 
 use std::{fs, path::Path};
 
+#[cfg(since21)]
+use bevy::platform::collections::HashMap;
+
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// Structures loaded from `assets/structures`.
 #[derive(Resource)]
 pub struct Structures {
+    #[cfg(until20)]
     pub tree: Structure,
+    #[cfg(since21)]
+    pub structures: HashMap<String, Structure>,
 }
 
 impl Structures {
@@ -17,8 +24,30 @@ impl Structures {
         Ok(Self {
             #[cfg(until18)]
             tree: Self::load_structure("tree_ch16")?,
-            #[cfg(since19)]
+            #[cfg(all(since19, until20))]
             tree: Self::load_structure("tree")?,
+            #[cfg(since21)]
+            structures: {
+                let mut structures = HashMap::new();
+                for entry in fs::read_dir(Self::DIR)
+                    .map_err(|e| format!("{}: {e}", Self::DIR))?
+                {
+                    let entry = entry.map_err(|e| format!("{}: {e}", Self::DIR))?;
+                    let path = entry.path();
+                    if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                        continue;
+                    }
+                    let name = path.file_stem()
+                        .and_then(|name| name.to_str())
+                        .ok_or_else(|| format!("Invalid structure filename: {}", path.display()))?;
+                    if name == "tree_ch16" {
+                        continue;
+                    }
+                    let structure = Self::load_structure(name)?;
+                    structures.insert(name.to_owned(), structure);
+                }
+                structures
+            },
         })
     }
 
@@ -27,6 +56,39 @@ impl Structures {
         let json = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
     }
+}
+
+/// An asset that can be placed into the world.
+#[cfg(since21)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StructureAsset {
+    Voxel(String),
+    Mesh(String),
+}
+
+/// How often a structure is placed.
+#[cfg(since21)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StructurePlacementStrategy {
+    Density(f32),
+}
+
+/// A structure and the strategy that controls where it is placed in a biome.
+#[cfg(since21)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StructurePlacement {
+    pub asset: StructureAsset,
+    pub placement: StructurePlacementStrategy,
+}
+
+/// A concrete structure placement produced for a chunk.
+#[cfg(since21)]
+#[derive(Clone, Debug)]
+pub struct PlacedStructure {
+    pub asset: StructureAsset,
+    pub origin: WorldCoord,
 }
 
 /// Set a coordinate to air to require that space to be cleared by the structure,

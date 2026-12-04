@@ -958,8 +958,13 @@ fn generate_structures(coord: ChunkCoord, config: &TerrainConfig) -> Vec<WorldCo
     origins
 }
 
+#[cfg(all(since17, until20))]
+type GeneratedStructures = Vec<WorldCoord>;
+#[cfg(since21)]
+type GeneratedStructures = Vec<PlacedStructure>;
+
 #[cfg(since17)]
-fn generate_structures(coord: ChunkCoord, config: &WorldConfig) -> Vec<WorldCoord> {
+fn generate_structures(coord: ChunkCoord, config: &WorldConfig) -> GeneratedStructures {
     let columns = config.columns(coord);
     let mut origins = Vec::new();
     for z in 0..CHUNK_WIDTH {
@@ -969,11 +974,14 @@ fn generate_structures(coord: ChunkCoord, config: &WorldConfig) -> Vec<WorldCoor
             let world_x = coord.x * CHUNK_WIDTH as i32 + x as i32;
 
             let column = &columns[x + z * CHUNK_WIDTH];
+            #[cfg(until20)]
             if config.has_tree(column, world_x, world_z) {
                 // Trees stand on top of the surface
                 let world_y = column.height as i32 + 1;
                 origins.push(WorldCoord::new(world_x, world_y, world_z));
             }
+            #[cfg(since21)]
+            origins.extend(config.placed_structures(column, world_x, world_z));
         }
     }
     origins
@@ -1100,12 +1108,31 @@ fn poll_chunk_generation_tasks(
             ChunkGenerationResult::Structures(origins) => {
                 assert_eq!(world[chunk].generation_phase, ChunkGenerationPhase::GenerateStructures);
                 for origin in origins {
-                    // A cave may have removed the surface below the tree.
-                    let ground = origin + Direction::Bottom;
-                    if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
-                        continue;
+                    #[cfg(until20)] {
+                        // A cave may have removed the surface below the tree.
+                        let ground = origin + Direction::Bottom;
+                        if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
+                            continue;
+                        }
+                        world.place_structure(&structures.tree, origin);
                     }
-                    world.place_structure(&structures.tree, origin);
+                    #[cfg(since21)] {
+                        let ground = origin.origin + Direction::Bottom;
+                        if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
+                            continue;
+                        }
+                        match &origin.asset {
+                            StructureAsset::Voxel(name) => {
+                                let structure = structures.structures.get(name).ok_or_else(|| {
+                                    BevyError::error(format!("Unknown voxel structure: {name}"))
+                                })?;
+                                world.place_structure(structure, origin.origin);
+                            }
+                            StructureAsset::Mesh(name) => {
+                                warn!("Cannot place mesh structure {name} yet");
+                            }
+                        }
+                    }
                 }
                 let data = &mut world[chunk];
                 data.generation_phase = data.generation_phase.next();
