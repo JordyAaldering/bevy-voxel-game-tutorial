@@ -118,7 +118,7 @@ impl ChunkData {
             voxels: [VoxelType::AIR; _],
             entity: Some(entity),
             #[cfg(since13)]
-            generation_phase: ChunkGenerationPhase::HeightGeneration,
+            generation_phase: ChunkGenerationPhase::Height,
         }
     }
 
@@ -359,7 +359,7 @@ impl ChunkData {
             Ok(mut chunk) if chunk.coord == coord => {
                 chunk.entity = Some(entity);
                 // Meshes are not saved, so a loaded chunk always has to be meshed again
-                chunk.generation_phase = chunk.generation_phase.min(ChunkGenerationPhase::MeshGeneration);
+                chunk.generation_phase = chunk.generation_phase.min(ChunkGenerationPhase::Mesh);
                 Some(chunk)
             }
             Ok(_) => {

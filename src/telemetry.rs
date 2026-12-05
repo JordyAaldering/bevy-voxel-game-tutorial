@@ -28,11 +28,12 @@ struct TelemetryPublisher(watch::Sender<Telemetry>);
 #[derive(Clone, Debug, Default, Resource)]
 #[derive(serde::Serialize)]
 struct ChunkTelemetry {
-    height_generation: usize,
-    ore_generation: usize,
-    cave_generation: usize,
-    generate_structures: usize,
-    mesh_generation: usize,
+    height: usize,
+    ores: usize,
+    caves: usize,
+    structures: usize,
+    lighting: usize,
+    mesh: usize,
     in_progress: usize,
     done: usize,
     unloaded: usize,
@@ -107,15 +108,16 @@ fn collect_chunk_telemetry(
         }
 
         let count = match chunk.generation_phase {
-            ChunkGenerationPhase::HeightGeneration => &mut snapshot.height_generation,
-            ChunkGenerationPhase::OreGeneration => &mut snapshot.ore_generation,
-            ChunkGenerationPhase::CaveGeneration => &mut snapshot.cave_generation,
-            ChunkGenerationPhase::GenerateStructures => &mut snapshot.generate_structures,
-            ChunkGenerationPhase::MeshGeneration => &mut snapshot.mesh_generation,
+            ChunkGenerationPhase::Height => &mut snapshot.height,
+            ChunkGenerationPhase::Ores => &mut snapshot.ores,
+            ChunkGenerationPhase::Caves => &mut snapshot.caves,
+            ChunkGenerationPhase::Structures => &mut snapshot.structures,
+            ChunkGenerationPhase::Lighting => &mut snapshot.lighting,
+            ChunkGenerationPhase::Mesh => &mut snapshot.mesh,
             ChunkGenerationPhase::Done
                 if chunk.entity().is_some_and(|e| tasks.contains(e)) =>
             {
-                &mut snapshot.mesh_generation
+                &mut snapshot.mesh
             }
             ChunkGenerationPhase::Done => {
                 snapshot.done += 1;

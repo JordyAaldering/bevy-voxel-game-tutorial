@@ -6,7 +6,7 @@ default-run = "main"
 
 [[bin]]
 name = "main"
-path = "src/chapter21.rs"
+path = "src/chapter23.rs"
 
 [[bin]]
 name = "structure_editor"

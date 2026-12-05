@@ -24,13 +24,13 @@ For caves we can use the 3D simplex noise algorithm.
 
 ### Steps performed
 
-1. **Add a generation phase.** `ChunkGenerationPhase` gets a `CaveGeneration` phase before `GenerateStructures` (ores are added before it later on), and `next()` is updated to match.
+1. **Add a generation phase.** `ChunkGenerationPhase` gets a `Caves` phase before `Structures` (ores are added before it later on), and `next()` is updated to match.
    Saved chunks store the phase by variant index, so chunks saved before this change are stale: delete `savedata/world/chunk_*.bin`.
 2. **Declare the neighbors each phase needs.** Phases do not all need the same chunks to be ready, so each phase now says which ones, using `ChunkGenerationPhase::neighbor_requirement()`.
    It returns a `NeighborRequirement { radius, diagonal }`: how many chunks away to look (0 is only the chunk itself), and whether chunks outside the same row or column count.
-   - `HeightGeneration` and `CaveGeneration` need nothing, because noise is a pure function of the world position, so the chunk only reads and writes itself.
-   - `GenerateStructures` needs radius 1 including diagonals, because a tree near a corner can overflow into the diagonal chunk.
-   - `MeshGeneration` needs radius 1 including diagonals: only touching chunks matter for hiding faces, but diagonal chunks can still write structures into this chunk.
+   - `Height` and `Caves` need nothing, because noise is a pure function of the world position, so the chunk only reads and writes itself.
+   - `Structures` needs radius 1 including diagonals, because a tree near a corner can overflow into the diagonal chunk.
+   - `Mesh` needs radius 1 including diagonals: only touching chunks matter for hiding faces, but diagonal chunks can still write structures into this chunk.
    These requirements form a dependency chain. `ChunkGenerationPhase::total_padding()`
    adds their radii together, and the world loader adds that total to the visible
    chunk radius. This keeps enough supporting chunks loaded for edge chunks to
@@ -121,7 +121,7 @@ Ores might depend on the biome, so they come after.
    A zero rarity produces no ore. Positions outside the height range are rejected first.
 5. **Seed each ore separately.** `WorldConfig::ore_at` gives every ore its own seed, derived from the world seed and its index, otherwise all ores would sit at the same cluster centers.
    Where clusters of two ores overlap, the first one in the list wins.
-6. **Add `OreGeneration`.** It is a new `ChunkGenerationPhase` after `HeightGeneration` and before `CaveGeneration`.
+6. **Add `Ores`.** It is a new `ChunkGenerationPhase` after `Height` and before `Caves`.
    Like height and caves it needs no neighbors, because `contains` is a pure function of the world position, so clusters continue across chunk borders.
    It runs before the caves, so caves carve through ore like through any other stone, and cave walls can show ore, with no need to check for air.
    It only replaces `Stone` voxels, so ore does not appear on the surface.

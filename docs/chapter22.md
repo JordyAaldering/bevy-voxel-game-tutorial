@@ -242,7 +242,7 @@ generation. It is not necessary to save every derived entry.
 
 ### 5. Replace voxel tree generation
 
-1. Change `GenerateStructures` to produce tree model placements instead of
+1. Change `Structures` to produce tree model placements instead of
    applying the voxel `tree.json` structure.
 2. Keep origin selection deterministic and re-use the existing ground check.
 3. Validate the full tree footprint before placing it.

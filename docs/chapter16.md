@@ -13,7 +13,7 @@ TODO: variants, so we can have variations of the same structure type, like diffe
 - Made `WorldCoord` serialize as a three-element array, so structure positions in JSON are concise, for example `"pos": [0, 1, 0]`.
 - Added `assets/structures/tree.json` to describe a tree as voxel offsets. The tree has a two-block log trunk and a canopy of leaves.
 - Added a `Structures` resource that loads and deserializes `tree.json` during startup.
-- Added `GenerateStructures` between height generation and mesh generation. Each chunk now places a tree in its center and another at its far corner, with each origin positioned one voxel above the terrain height.
+- Added `Structures` between height generation and mesh generation. Each chunk now places a tree in its center and another at its far corner, with each origin positioned one voxel above the terrain height.
 - A `ChunkGenerationTask` computes structure origins asynchronously; on completion, structure placement writes voxel data into whichever chunk contains each offset. This lets the corner tree's leaves cross chunk boundaries without replacing concurrent changes to neighboring chunks.
 - Added an eight-neighbour chunk list and generation readiness checks. A chunk waits for all eight neighbours to generate terrain before placing structures, and waits for their structures before meshing, so overlapping tree data is settled first.
 - Notify all eight neighbours when a chunk advances a generation phase, allowing waiting chunks to resume.
