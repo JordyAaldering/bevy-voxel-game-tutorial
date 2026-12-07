@@ -2,8 +2,7 @@ use crate::*;
 
 use bevy::{prelude::*, tasks::Task};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[derive(wincode::SchemaWrite, wincode::SchemaRead)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, wincode::SchemaWrite, wincode::SchemaRead)]
 pub enum ChunkGenerationPhase {
     /// Generate world height data
     Height,
@@ -73,10 +72,14 @@ impl ChunkGenerationPhase {
     pub const fn neighbor_requirement(self) -> NeighborRequirement {
         match self {
             Self::Height => NeighborRequirement::NONE,
-            #[cfg(since17)] Self::Ores => NeighborRequirement::NONE,
-            #[cfg(since17)] Self::Caves => NeighborRequirement::NONE,
-            #[cfg(since16)] Self::Structures => NeighborRequirement::SQUARE_1,
-            #[cfg(since23)] Self::Lighting => NeighborRequirement::SQUARE_1,
+            #[cfg(since17)]
+            Self::Ores => NeighborRequirement::NONE,
+            #[cfg(since17)]
+            Self::Caves => NeighborRequirement::NONE,
+            #[cfg(since16)]
+            Self::Structures => NeighborRequirement::SQUARE_1,
+            #[cfg(since23)]
+            Self::Lighting => NeighborRequirement::SQUARE_1,
             Self::Mesh => NeighborRequirement::SQUARE_1,
             Self::Done => NeighborRequirement::NONE,
         }
@@ -85,10 +88,14 @@ impl ChunkGenerationPhase {
     pub const fn color(self) -> Color {
         match self {
             Self::Height => Color::hsl(213.0, 0.94, 0.68),
-            #[cfg(since17)] Self::Ores => Color::hsl(43.0, 0.96, 0.56),
-            #[cfg(since17)] Self::Caves => Color::hsl(255.0, 0.92, 0.76),
-            #[cfg(since16)] Self::Structures => Color::hsl(329.0, 0.86, 0.70),
-            #[cfg(since23)] Self::Lighting => Color::hsl(52.0, 0.95, 0.65),
+            #[cfg(since17)]
+            Self::Ores => Color::hsl(43.0, 0.96, 0.56),
+            #[cfg(since17)]
+            Self::Caves => Color::hsl(255.0, 0.92, 0.76),
+            #[cfg(since16)]
+            Self::Structures => Color::hsl(329.0, 0.86, 0.70),
+            #[cfg(since23)]
+            Self::Lighting => Color::hsl(52.0, 0.95, 0.65),
             Self::Mesh => Color::hsl(158.0, 0.64, 0.52),
             Self::Done => Color::hsl(0.0, 0.0, 1.0),
         }
@@ -117,9 +124,15 @@ pub struct NeighborRequirement {
 }
 
 impl NeighborRequirement {
-    const NONE: Self = Self { radius: 0, diagonal: false };
+    const NONE: Self = Self {
+        radius: 0,
+        diagonal: false,
+    };
 
-    const SQUARE_1: Self = Self { radius: 1, diagonal: true };
+    const SQUARE_1: Self = Self {
+        radius: 1,
+        diagonal: true,
+    };
 
     pub fn offsets(self) -> impl Iterator<Item = (i32, i32)> {
         let r = self.radius;
@@ -155,7 +168,10 @@ pub enum ChunkGenerationResult {
     #[cfg(since21)]
     Structures(Vec<PlacedStructure>),
     #[cfg(since23)]
-    Light { light: ChunkLight, version: u32 },
+    Light {
+        light: ChunkLight,
+        version: u32,
+    },
     #[cfg(until18)]
     Mesh(Mesh),
     #[cfg(since19)]

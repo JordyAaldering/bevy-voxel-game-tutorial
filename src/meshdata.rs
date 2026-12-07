@@ -3,9 +3,9 @@ use crate::*;
 use std::marker::PhantomData;
 
 use bevy::{
-    prelude::*,
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
+    prelude::*,
 };
 
 #[cfg_attr(until06, derive(Default))]
@@ -109,30 +109,39 @@ impl<'a> MeshData<'a> {
         corners: [(Vec3, bool); 8],
         texture: impl Fn(usize, Direction) -> Option<usize>,
     ) {
-        crate::marching::triangles(corners, |crate::marching::Triangle { vertices, normal, solid_corner }| {
-            let direction = normal_direction(normal);
-            let Some(texture) = texture(solid_corner, direction) else {
-                return;
-            };
-
-            let uv_quad = quad_uvs(self.atlas, texture);
-            let uvs = vertices.map(|position| {
-                let local = position - corners[0].0;
-                let (u, v) = match direction {
-                    Direction::Right  => (1.0 - local.z, 1.0 - local.y),
-                    Direction::Left   => (      local.z, 1.0 - local.y),
-                    Direction::Top    => (      local.x,       local.z),
-                    Direction::Bottom => (      local.x, 1.0 - local.z),
-                    Direction::Front  => (      local.x, 1.0 - local.y),
-                    Direction::Back   => (1.0 - local.x, 1.0 - local.y),
+        crate::marching::triangles(
+            corners,
+            |crate::marching::Triangle {
+                 vertices,
+                 normal,
+                 solid_corner,
+             }| {
+                let direction = normal_direction(normal);
+                let Some(texture) = texture(solid_corner, direction) else {
+                    return;
                 };
 
-                vec2(uv_quad[0].x + u * (uv_quad[1].x - uv_quad[0].x),
-                     uv_quad[2].y + v * (uv_quad[0].y - uv_quad[2].y))
-            });
+                let uv_quad = quad_uvs(self.atlas, texture);
+                let uvs = vertices.map(|position| {
+                    let local = position - corners[0].0;
+                    let (u, v) = match direction {
+                        Direction::Right => (1.0 - local.z, 1.0 - local.y),
+                        Direction::Left => (local.z, 1.0 - local.y),
+                        Direction::Top => (local.x, local.z),
+                        Direction::Bottom => (local.x, 1.0 - local.z),
+                        Direction::Front => (local.x, 1.0 - local.y),
+                        Direction::Back => (1.0 - local.x, 1.0 - local.y),
+                    };
 
-            self.add_triangle(vertices, [normal; 3], uvs);
-        });
+                    vec2(
+                        uv_quad[0].x + u * (uv_quad[1].x - uv_quad[0].x),
+                        uv_quad[2].y + v * (uv_quad[0].y - uv_quad[2].y),
+                    )
+                });
+
+                self.add_triangle(vertices, [normal; 3], uvs);
+            },
+        );
     }
 }
 
@@ -158,36 +167,21 @@ pub fn quad_vertices(direction: Direction, origin: Vec3) -> [Vec3; 4] {
             origin + Vec3::X + Vec3::Y + Vec3::Z,
             origin + Vec3::X + Vec3::Y,
         ],
-        Direction::Left => [
-            origin,
-            origin + Vec3::Z,
-            origin + Vec3::Y,
-            origin + Vec3::Y + Vec3::Z,
-        ],
+        Direction::Left => [origin, origin + Vec3::Z, origin + Vec3::Y, origin + Vec3::Y + Vec3::Z],
         Direction::Top => [
             origin + Vec3::Y + Vec3::Z,
             origin + Vec3::X + Vec3::Y + Vec3::Z,
             origin + Vec3::Y,
             origin + Vec3::X + Vec3::Y,
         ],
-        Direction::Bottom => [
-            origin,
-            origin + Vec3::X,
-            origin + Vec3::Z,
-            origin + Vec3::X + Vec3::Z,
-        ],
+        Direction::Bottom => [origin, origin + Vec3::X, origin + Vec3::Z, origin + Vec3::X + Vec3::Z],
         Direction::Front => [
             origin + Vec3::Z,
             origin + Vec3::X + Vec3::Z,
             origin + Vec3::Y + Vec3::Z,
             origin + Vec3::X + Vec3::Y + Vec3::Z,
         ],
-        Direction::Back => [
-            origin + Vec3::X,
-            origin,
-            origin + Vec3::X + Vec3::Y,
-            origin + Vec3::Y,
-        ],
+        Direction::Back => [origin + Vec3::X, origin, origin + Vec3::X + Vec3::Y, origin + Vec3::Y],
     }
 }
 
@@ -215,12 +209,12 @@ fn quad_indices(start: u32) -> [u32; 6] {
 /// The normals of the corners of a quad.
 fn quad_normals(direction: Direction) -> [Vec3; 4] {
     let normal = match direction {
-        Direction::Right  => Vec3::X,
-        Direction::Left   => Vec3::NEG_X,
-        Direction::Top    => Vec3::Y,
+        Direction::Right => Vec3::X,
+        Direction::Left => Vec3::NEG_X,
+        Direction::Top => Vec3::Y,
         Direction::Bottom => Vec3::NEG_Y,
-        Direction::Front  => Vec3::Z,
-        Direction::Back   => Vec3::NEG_Z,
+        Direction::Front => Vec3::Z,
+        Direction::Back => Vec3::NEG_Z,
     };
     [normal; 4]
 }
@@ -259,9 +253,17 @@ fn quad_uvs(atlas: &TextureAtlasLayout, index: usize) -> [Vec2; 4] {
 fn normal_direction(normal: Vec3) -> Direction {
     let abs = normal.abs();
     if abs.y >= abs.x && abs.y >= abs.z {
-        if normal.y >= 0.0 { Direction::Top } else { Direction::Bottom }
+        if normal.y >= 0.0 {
+            Direction::Top
+        } else {
+            Direction::Bottom
+        }
     } else if abs.x >= abs.z {
-        if normal.x >= 0.0 { Direction::Right } else { Direction::Left }
+        if normal.x >= 0.0 {
+            Direction::Right
+        } else {
+            Direction::Left
+        }
     } else if normal.z >= 0.0 {
         Direction::Front
     } else {
@@ -276,10 +278,14 @@ mod binary_marching_tests {
     use std::collections::BTreeSet;
 
     const CORNERS: [Vec3; 8] = [
-        Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 0.0),
-        Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.0, 1.0, 1.0),
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 1.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(1.0, 1.0, 0.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        Vec3::new(0.0, 1.0, 1.0),
     ];
 
     fn geometry(mask: u8, origin: Vec3) -> Mesh {
@@ -312,8 +318,11 @@ mod binary_marching_tests {
                 assert!(cross.length_squared() > 1e-10, "mask {mask}");
                 assert!(cross.normalize().dot(Vec3::from_array(normals[0])) > 0.999, "mask {mask}");
                 assert!(vertices.iter().flatten().all(|v| (0.0..=1.0).contains(v)), "mask {mask}");
-                assert!(vertices.iter().all(|p| p.iter().filter(|&&v| v == 0.5).count() == 1
-                    && p.iter().all(|&v| v == 0.0 || v == 0.5 || v == 1.0)), "mask {mask}");
+                assert!(
+                    vertices.iter().all(|p| p.iter().filter(|&&v| v == 0.5).count() == 1
+                        && p.iter().all(|&v| v == 0.0 || v == 0.5 || v == 1.0)),
+                    "mask {mask}"
+                );
             }
         }
     }
@@ -352,13 +361,21 @@ mod binary_marching_tests {
                 let mesh = geometry(mask, Vec3::ZERO);
                 let positions = positions(&mesh);
                 assert_eq!(positions.len(), 9, "mask {mask}");
-                assert!(positions.iter().all(|p| {
-                    p.iter().filter(|&&v| v == 0.5).count() == 1
-                        && p.iter().all(|&v| v == 0.0 || v == 0.5 || v == 1.0)
-                }), "mask {mask}");
+                assert!(
+                    positions.iter().all(|p| {
+                        p.iter().filter(|&&v| v == 0.5).count() == 1
+                            && p.iter().all(|&v| v == 0.0 || v == 0.5 || v == 1.0)
+                    }),
+                    "mask {mask}"
+                );
                 let triangles: Vec<_> = positions.chunks_exact(3).collect();
-                assert_eq!(triangles.iter().filter(|triangle| triangle.iter().all(|p| p[1] == 0.5)).count(), 1, "mask {mask}");
-                let slopes: Vec<_> = triangles.iter()
+                assert_eq!(
+                    triangles.iter().filter(|triangle| triangle.iter().all(|p| p[1] == 0.5)).count(),
+                    1,
+                    "mask {mask}"
+                );
+                let slopes: Vec<_> = triangles
+                    .iter()
                     .filter(|triangle| !triangle.iter().all(|p| p[1] == 0.5))
                     .map(|triangle| {
                         let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(Vec3::from_array);
@@ -380,9 +397,11 @@ mod binary_marching_tests {
         let mesh = data.build();
         let positions = positions(&mesh);
         assert!(!positions.is_empty());
-        assert!(positions.chunks_exact(3).all(|triangle| {
-            (triangle[0][0] + triangle[1][0] + triangle[2][0]) / 3.0 <= 0.5
-        }));
+        assert!(
+            positions
+                .chunks_exact(3)
+                .all(|triangle| { (triangle[0][0] + triangle[1][0] + triangle[2][0]) / 3.0 <= 0.5 })
+        );
     }
 
     fn face_segments(mesh: &Mesh) -> BTreeSet<((i32, i32), (i32, i32))> {
@@ -391,10 +410,8 @@ mod binary_marching_tests {
             for (a, b) in [(0, 1), (1, 2), (2, 0)] {
                 let (a, b) = (triangle[a], triangle[b]);
                 if (a[0] - 1.0).abs() < 1e-6 && (b[0] - 1.0).abs() < 1e-6 {
-                    let point = |p: [f32; 3]| (
-                        (p[1] * 1_000_000.0).round() as i32,
-                        (p[2] * 1_000_000.0).round() as i32,
-                    );
+                    let point =
+                        |p: [f32; 3]| ((p[1] * 1_000_000.0).round() as i32, (p[2] * 1_000_000.0).round() as i32);
                     let (a, b) = (point(a), point(b));
                     if a != b {
                         segments.insert((a, b));
@@ -408,9 +425,11 @@ mod binary_marching_tests {
     #[test]
     fn adjacent_cells_resolve_all_shared_faces_consistently() {
         let left_meshes: Vec<_> = (0u8..=255).map(|mask| face_segments(&geometry(mask, Vec3::ZERO))).collect();
-        let right_meshes: Vec<_> = (0u8..=255).map(|mask| {
-            face_segments(&geometry(mask, Vec3::X)).into_iter().map(|(a, b)| (b, a)).collect::<BTreeSet<_>>()
-        }).collect();
+        let right_meshes: Vec<_> = (0u8..=255)
+            .map(|mask| {
+                face_segments(&geometry(mask, Vec3::X)).into_iter().map(|(a, b)| (b, a)).collect::<BTreeSet<_>>()
+            })
+            .collect();
         for face in 0u8..16 {
             for left_other in 0u8..16 {
                 for right_other in 0u8..16 {
@@ -431,8 +450,7 @@ mod binary_marching_tests {
                         }
                     }
                     assert_eq!(
-                        left_meshes[left as usize],
-                        right_meshes[right as usize],
+                        left_meshes[left as usize], right_meshes[right as usize],
                         "face {face}, left {left_other}, right {right_other}",
                     );
                 }

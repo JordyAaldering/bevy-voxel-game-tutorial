@@ -6,15 +6,20 @@ use std::{net::SocketAddr, time::Duration};
 use async_compat::Compat;
 use axum::{
     Router,
-    extract::{State, WebSocketUpgrade, ws::{Message, WebSocket}},
+    extract::{
+        State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
     response::{Html, Response},
     routing,
 };
 use bevy::{
+    diagnostic::{
+        DiagnosticsStore, EntityCountDiagnosticsPlugin, FrameTimeDiagnosticsPlugin, SystemInformationDiagnosticsPlugin,
+    },
     prelude::*,
     tasks::IoTaskPool,
     time::common_conditions::on_timer,
-    diagnostic::{DiagnosticsStore, EntityCountDiagnosticsPlugin, FrameTimeDiagnosticsPlugin, SystemInformationDiagnosticsPlugin},
 };
 use tokio::sync::watch;
 
@@ -25,8 +30,7 @@ pub struct TelemetryPlugin;
 #[derive(Resource)]
 struct TelemetryPublisher(watch::Sender<Telemetry>);
 
-#[derive(Clone, Debug, Default, Resource)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, Resource, serde::Serialize)]
 struct ChunkTelemetry {
     height: usize,
     ores: usize,
@@ -39,8 +43,7 @@ struct ChunkTelemetry {
     unloaded: usize,
 }
 
-#[derive(Clone, Debug, Default)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 struct Telemetry {
     frame_rate: f64,
     frame_time: f64,
@@ -53,25 +56,25 @@ impl Plugin for TelemetryPlugin {
         let (sender, receiver) = watch::channel(Telemetry::default());
 
         // Axum requires a Tokio reactor, which `Compat` provides to the future.
-        IoTaskPool::get()
-            .spawn(Compat::new(run_server(receiver)))
-            .detach();
+        IoTaskPool::get().spawn(Compat::new(run_server(receiver))).detach();
 
         app.add_plugins((
-                FrameTimeDiagnosticsPlugin::default(),
-                EntityCountDiagnosticsPlugin::default(),
-                SystemInformationDiagnosticsPlugin::default(),
-            ))
-            .insert_resource(TelemetryPublisher(sender))
-            .init_resource::<ChunkTelemetry>()
-            .add_systems(Update,
-                (
-                    collect_telemetry,
-                    #[cfg(since19)] collect_chunk_telemetry,
-                )
+            FrameTimeDiagnosticsPlugin::default(),
+            EntityCountDiagnosticsPlugin::default(),
+            SystemInformationDiagnosticsPlugin::default(),
+        ))
+        .insert_resource(TelemetryPublisher(sender))
+        .init_resource::<ChunkTelemetry>()
+        .add_systems(
+            Update,
+            (
+                collect_telemetry,
+                #[cfg(since19)]
+                collect_chunk_telemetry,
+            )
                 .chain()
-                .run_if(on_timer(Duration::from_millis(250)))
-            );
+                .run_if(on_timer(Duration::from_millis(250))),
+        );
     }
 }
 
@@ -83,15 +86,11 @@ async fn run_server(receiver: watch::Receiver<Telemetry>) {
 
     let address = SocketAddr::from(([127, 0, 0, 1], 3000));
 
-    let listener = tokio::net::TcpListener::bind(address)
-        .await
-        .unwrap();
+    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
 
     info!("Telemetry dashboard: http://{address}");
 
-    axum::serve(listener, app)
-        .await
-        .unwrap();
+    axum::serve(listener, app).await.unwrap();
 }
 
 #[cfg(since19)]
@@ -115,11 +114,7 @@ fn collect_chunk_telemetry(
             #[cfg(since23)]
             ChunkGenerationPhase::Lighting => &mut snapshot.lighting,
             ChunkGenerationPhase::Mesh => &mut snapshot.mesh,
-            ChunkGenerationPhase::Done
-                if chunk.entity().is_some_and(|e| tasks.contains(e)) =>
-            {
-                &mut snapshot.mesh
-            }
+            ChunkGenerationPhase::Done if chunk.entity().is_some_and(|e| tasks.contains(e)) => &mut snapshot.mesh,
             ChunkGenerationPhase::Done => {
                 snapshot.done += 1;
                 continue;
@@ -138,11 +133,7 @@ fn collect_telemetry(
     publisher: Res<TelemetryPublisher>,
     chunks: Res<ChunkTelemetry>,
 ) {
-    let value = |path| {
-        diagnostics.get(path)
-            .and_then(|d| d.smoothed())
-            .unwrap_or_default()
-    };
+    let value = |path| diagnostics.get(path).and_then(|d| d.smoothed()).unwrap_or_default();
 
     let snapshot = Telemetry {
         frame_rate: value(&FrameTimeDiagnosticsPlugin::FPS),

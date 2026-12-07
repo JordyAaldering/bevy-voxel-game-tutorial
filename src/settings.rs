@@ -10,22 +10,19 @@ impl Plugin for SettingsPlugin {
         app.register_type::<InputSettings>();
 
         app.insert_resource(
-            #[cfg(until13)] InputSettings::default(),
-            #[cfg(since14)] InputSettings::load(),
+            #[cfg(until13)]
+            InputSettings::default(),
+            #[cfg(since14)]
+            InputSettings::load(),
         );
 
         #[cfg(since14)]
-        app.add_systems(Last, (
-            save_on_exit.in_set(bevy::app::OnAppExitSystems),
-        ));
+        app.add_systems(Last, (save_on_exit.in_set(bevy::app::OnAppExitSystems),));
     }
 }
 
 #[cfg(since14)]
-pub fn save_on_exit(
-    mut exits: MessageReader<AppExit>,
-    input_settings: Res<InputSettings>,
-) {
+pub fn save_on_exit(mut exits: MessageReader<AppExit>, input_settings: Res<InputSettings>) {
     if exits.read().next().is_none() {
         return;
     }
@@ -38,8 +35,7 @@ mod input_settings {
     use bevy::prelude::*;
     use bevy_inspector_egui::prelude::*;
 
-    #[derive(Default, Resource, Reflect, InspectorOptions)]
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(Default, Resource, Reflect, InspectorOptions, serde::Serialize, serde::Deserialize)]
     #[reflect(Resource, InspectorOptions)]
     #[serde(default)]
     pub struct InputSettings {
@@ -56,7 +52,7 @@ mod input_settings {
             std::path::Path::new(Self::DIR).join("camera.json")
         }
 
-        pub(super)fn save(&self) {
+        pub(super) fn save(&self) {
             let result = serde_json::to_string_pretty(self)
                 .map_err(|e| e.to_string())
                 .and_then(|json| crate::write_atomic(&Self::path(), json.as_bytes()).map_err(|e| e.to_string()));

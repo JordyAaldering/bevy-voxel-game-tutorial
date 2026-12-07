@@ -10,9 +10,9 @@ use crate::*;
 use std::{collections::BTreeMap, fs, sync::Arc};
 
 use bevy::{
-    prelude::*,
     ecs::system::SystemParam,
     picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings},
+    prelude::*,
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,8 +35,11 @@ impl OriginOffset {
     /// Returns `None` if the offset does not fit in four bits per axis.
     pub fn new(x: i32, y: i32, z: i32) -> Option<Self> {
         let range = Self::MIN..=Self::MAX;
-        (range.contains(&x) && range.contains(&y) && range.contains(&z))
-            .then_some(Self { x: x as i8, y: y as i8, z: z as i8 })
+        (range.contains(&x) && range.contains(&y) && range.contains(&z)).then_some(Self {
+            x: x as i8,
+            y: y as i8,
+            z: z as i8,
+        })
     }
 
     /// The offset from `cell` to `origin`.
@@ -48,9 +51,7 @@ impl OriginOffset {
 
     /// Packs the offset into the lower 12 bits.
     pub const fn to_bits(self) -> u16 {
-        (self.x as u8 & 0xF) as u16
-            | ((self.y as u8 & 0xF) as u16) << 4
-            | ((self.z as u8 & 0xF) as u16) << 8
+        (self.x as u8 & 0xF) as u16 | ((self.y as u8 & 0xF) as u16) << 4 | ((self.z as u8 & 0xF) as u16) << 8
     }
 
     pub const fn from_bits(bits: u16) -> Self {
@@ -131,10 +132,11 @@ impl MeshStructure {
         }
 
         debug_assert!(
-            self.rotation == MeshRotation::Fixed || self.voxels.iter().all(|&voxel| {
-                let [x, _, z] = <[i32; 3]>::from(voxel);
-                x == 0 && z == 0
-            }),
+            self.rotation == MeshRotation::Fixed
+                || self.voxels.iter().all(|&voxel| {
+                    let [x, _, z] = <[i32; 3]>::from(voxel);
+                    x == 0 && z == 0
+                }),
             "{}: a randomly rotated footprint may only contain voxels with x and z equal to 0",
             self.name,
         );
@@ -167,8 +169,8 @@ impl MeshStructures {
     pub fn load() -> Result<Self, String> {
         let json = fs::read_to_string(Self::PATH).map_err(|e| format!("{}: {e}", Self::PATH))?;
         // A `BTreeMap` keeps the order, and therefore every `MeshId`, independent of the file
-        let structures: BTreeMap<String, MeshStructure> = serde_json::from_str(&json)
-            .map_err(|e| format!("{}: {e}", Self::PATH))?;
+        let structures: BTreeMap<String, MeshStructure> =
+            serde_json::from_str(&json).map_err(|e| format!("{}: {e}", Self::PATH))?;
 
         for (key, structure) in &structures {
             structure.validate().map_err(|e| format!("{}: {key}: {e}", Self::PATH))?;
@@ -242,10 +244,7 @@ impl VoxelWorld {
     }
 
     pub fn mesh_instance(&self, origin: WorldCoord) -> Option<&MeshInstance> {
-        self.get_chunk(origin.chunk_coord())?
-            .meshes
-            .iter()
-            .find(|instance| instance.origin == origin)
+        self.get_chunk(origin.chunk_coord())?.meshes.iter().find(|instance| instance.origin == origin)
     }
 
     /// Places a mesh structure, if every voxel of its footprint is air.
@@ -258,9 +257,7 @@ impl VoxelWorld {
         origin: WorldCoord,
         quarter_turns: u8,
     ) -> bool {
-        let cells: Vec<_> = structures[id].footprint(quarter_turns)
-            .map(|offset| origin + offset)
-            .collect();
+        let cells: Vec<_> = structures[id].footprint(quarter_turns).map(|offset| origin + offset).collect();
         if !self.chunks.contains_key(&origin.chunk_coord())
             || !cells.iter().all(|&cell| self.get_voxel(cell).is_some_and(VoxelType::is_air))
         {
@@ -268,8 +265,7 @@ impl VoxelWorld {
         }
 
         for cell in cells {
-            let offset = OriginOffset::between(cell, origin)
-                .expect("Footprints are validated when they are loaded");
+            let offset = OriginOffset::between(cell, origin).expect("Footprints are validated when they are loaded");
             let chunk = self.chunks.get_mut(&cell.chunk_coord()).unwrap();
             Arc::make_mut(chunk)[cell.local_coord()] = VoxelType::occupied(offset);
         }
@@ -287,12 +283,7 @@ impl VoxelWorld {
     }
 
     /// Removes the mesh structure at `origin`, and clears the voxels that it occupied.
-    pub fn remove_mesh(
-        &mut self,
-        commands: &mut Commands,
-        structures: &MeshStructures,
-        origin: WorldCoord,
-    ) -> bool {
+    pub fn remove_mesh(&mut self, commands: &mut Commands, structures: &MeshStructures, origin: WorldCoord) -> bool {
         let Some(owner) = self.chunks.get_mut(&origin.chunk_coord()) else {
             return false;
         };
@@ -347,7 +338,8 @@ pub struct NeedsMeshSync;
 
 fn load_mesh_assets(mut structures: ResMut<MeshStructures>, asset_server: Res<AssetServer>) {
     for structure in &mut structures.structures {
-        structure.scenes = structure.variants
+        structure.scenes = structure
+            .variants
             .iter()
             .map(|path| asset_server.load(GltfAssetLabel::Scene(0).from_asset(path.clone())))
             .collect();
@@ -375,18 +367,16 @@ fn sync_mesh_scenes(
         let group = match group {
             Some(group) => group.0,
             None => {
-                let group = commands.spawn((
-                    Name::new("Mesh structures"),
-                    Transform::default(),
-                    Visibility::default(),
-                    ChildOf(entity),
-                )).id();
+                let group = commands
+                    .spawn((Name::new("Mesh structures"), Transform::default(), Visibility::default(), ChildOf(entity)))
+                    .id();
                 commands.entity(entity).insert(MeshStructureGroup(group));
                 group
             }
         };
 
-        let spawned: Vec<_> = children.get(group)
+        let spawned: Vec<_> = children
+            .get(group)
             .into_iter()
             .flatten()
             .filter_map(|&child| placed.get(child).ok().map(|placed| (child, placed.origin)))
@@ -412,7 +402,9 @@ fn sync_mesh_scenes(
             let translation = instance.origin.position() - chunk.coord.position() + vec3(0.5, 0.0, 0.5);
             commands.spawn((
                 Name::new(structure.name.clone()),
-                PlacedMesh { origin: instance.origin },
+                PlacedMesh {
+                    origin: instance.origin,
+                },
                 WorldAssetRoot(structure.scenes[variant].clone()),
                 Transform {
                     translation,
@@ -443,7 +435,11 @@ pub struct MeshPicker<'w, 's> {
 impl MeshPicker<'_, '_> {
     /// The origin of the closest mesh structure hit by the ray, and the distance to it.
     pub fn cast(&mut self, origin: Vec3, look: Dir3, max_distance: f32) -> Option<(WorldCoord, f32)> {
-        let Self { ray_cast, placed, parents } = self;
+        let Self {
+            ray_cast,
+            placed,
+            parents,
+        } = self;
         // The hit entity is a mesh deep inside the scene, so walk up to the placed structure
         let owner = |mut entity: Entity| loop {
             if let Ok(placed) = placed.get(entity) {
@@ -580,7 +576,8 @@ mod tests {
             for (index, column) in config.columns(coord).iter().enumerate() {
                 let x = coord.x * CHUNK_WIDTH as i32 + (index % CHUNK_WIDTH) as i32;
                 let z = coord.z * CHUNK_WIDTH as i32 + (index / CHUNK_WIDTH) as i32;
-                trees += config.placed_structures(column, x, z)
+                trees += config
+                    .placed_structures(column, x, z)
                     .iter()
                     .filter(|placed| matches!(placed.asset, StructureAsset::Mesh(_)))
                     .count();

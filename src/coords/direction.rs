@@ -1,7 +1,6 @@
 use bevy::math::CompassQuadrant;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Direction {
     /// Increasing x
     Right,
@@ -42,12 +41,12 @@ impl Direction {
     pub const fn offset(self) -> bevy::math::IVec3 {
         use bevy::math::IVec3;
         match self {
-            Self::Right  => IVec3::X,
-            Self::Left   => IVec3::NEG_X,
-            Self::Top    => IVec3::Y,
+            Self::Right => IVec3::X,
+            Self::Left => IVec3::NEG_X,
+            Self::Top => IVec3::Y,
             Self::Bottom => IVec3::NEG_Y,
-            Self::Front  => IVec3::Z,
-            Self::Back   => IVec3::NEG_Z,
+            Self::Front => IVec3::Z,
+            Self::Back => IVec3::NEG_Z,
         }
     }
 
@@ -70,10 +69,10 @@ impl TryInto<CompassQuadrant> for Direction {
     fn try_into(self) -> Result<CompassQuadrant, Self::Error> {
         match self {
             Self::Right => Ok(CompassQuadrant::East),
-            Self::Left  => Ok(CompassQuadrant::West),
+            Self::Left => Ok(CompassQuadrant::West),
             Self::Front => Ok(CompassQuadrant::North),
-            Self::Back  => Ok(CompassQuadrant::South),
-            _ => Err(())
+            Self::Back => Ok(CompassQuadrant::South),
+            _ => Err(()),
         }
     }
 }

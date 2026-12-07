@@ -26,8 +26,7 @@ impl NoiseGenerationTask {
 }
 
 /// Configuration of noise, independent of seed and size.
-#[derive(Clone, Copy, Default, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct NoiseSettings {
     /// The underlying noise algorithm.
@@ -65,8 +64,7 @@ pub struct NoiseSettings {
     pub lacunarity: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum NoiseType {
     OpenSimplex2S,
     Voronoi,

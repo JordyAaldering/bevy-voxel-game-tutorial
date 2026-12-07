@@ -1,25 +1,20 @@
 use crate::{
-    BlockType,
-    PlayerCamera,
-    SharedVoxelAtlas,
-    TerrainType,
-    VoxelType,
-    VoxelTypeItem,
-    GameCursor,
-    GameViewport,
-    game_view_captured,
-    VoxelAtlasAssets,
+    BlockType, GameCursor, GameViewport, PlayerCamera, SharedVoxelAtlas, TerrainType, VoxelAtlasAssets, VoxelType,
+    VoxelTypeItem, game_view_captured,
 };
 #[cfg(since22)]
 use crate::{MeshId, MeshStructures};
 
 use better_default::Default;
 use bevy::{
-    prelude::*,
     asset::uuid::Uuid,
     camera::RenderTarget,
     input::mouse::{MouseScrollUnit, MouseWheel},
-    picking::{PickingSystems, pointer::{Location, PointerAction, PointerId, PointerInput, PointerLocation}},
+    picking::{
+        PickingSystems,
+        pointer::{Location, PointerAction, PointerId, PointerInput, PointerLocation},
+    },
+    prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
@@ -82,25 +77,16 @@ impl Plugin for CreativeInventoryPlugin {
         app.init_resource::<CreativeInventoryState>()
             .init_resource::<CreativeInventorySettings>()
             .init_resource::<HeldInventoryItem>()
-            .add_systems(PostStartup, (
-                spawn_creative_inventory,
-                spawn_inventory_pointer,
-                populate_inventory_icons,
-            ).chain())
-            .add_systems(First, (
-                forward_inventory_pointer
-                    .in_set(PickingSystems::PostInput),
-            ))
-            .add_systems(PreUpdate, (
-                sync_inventory_pointer
-                    .after(PickingSystems::ProcessInput)
-                    .before(PickingSystems::Backend),
-            ))
-            .add_systems(Update, (
-                    toggle_creative_inventory,
-                    scroll_creative_inventory,
-                    update_cursor_preview,
-            ));
+            .add_systems(
+                PostStartup,
+                (spawn_creative_inventory, spawn_inventory_pointer, populate_inventory_icons).chain(),
+            )
+            .add_systems(First, (forward_inventory_pointer.in_set(PickingSystems::PostInput),))
+            .add_systems(
+                PreUpdate,
+                (sync_inventory_pointer.after(PickingSystems::ProcessInput).before(PickingSystems::Backend),),
+            )
+            .add_systems(Update, (toggle_creative_inventory, scroll_creative_inventory, update_cursor_preview));
     }
 }
 
@@ -125,11 +111,14 @@ fn spawn_creative_inventory(
 
     let item_scenes: Vec<Box<dyn Scene>> = items
         .into_iter()
-        .map(|item| inventory_item(
-            item,
-            &atlas,
-            #[cfg(since22)] &meshes,
-        ))
+        .map(|item| {
+            inventory_item(
+                item,
+                &atlas,
+                #[cfg(since22)]
+                &meshes,
+            )
+        })
         .collect();
     let camera_entity = *camera;
     let preview_image = atlas.image.clone();
@@ -269,19 +258,12 @@ fn on_inventory_item_clicked(
         return;
     };
 
-    held.0 = if held.0 == Some(item.0) {
-        None
-    } else {
-        Some(item.0)
-    };
+    held.0 = if held.0 == Some(item.0) { None } else { Some(item.0) };
 
     click.propagate(false);
 }
 
-fn clear_held_item(
-    mut click: On<PointerClick>,
-    mut held: ResMut<HeldInventoryItem>,
-) {
+fn clear_held_item(mut click: On<PointerClick>, mut held: ResMut<HeldInventoryItem>) {
     held.0 = None;
     click.propagate(false);
 }
@@ -330,12 +312,19 @@ fn forward_inventory_pointer(
             }
             continue;
         };
-        let location = Location { target: target.clone(), position };
+        let location = Location {
+            target: target.clone(),
+            position,
+        };
         let previous = pointer.location.as_ref().map(|location| location.position).unwrap_or(position);
         pointer.location = Some(location.clone());
         if matches!(input.action, PointerAction::Move { .. }) || previous != position {
             commands.write_message(PointerInput::new(
-                INVENTORY_POINTER, location.clone(), PointerAction::Move { delta: position - previous },
+                INVENTORY_POINTER,
+                location.clone(),
+                PointerAction::Move {
+                    delta: position - previous,
+                },
             ));
         }
         if !matches!(input.action, PointerAction::Move { .. }) {
@@ -350,7 +339,11 @@ fn forward_inventory_pointer(
             let previous = pointer.location.as_ref().map(|location| location.position).unwrap_or(position);
             pointer.location = Some(location.clone());
             commands.write_message(PointerInput::new(
-                INVENTORY_POINTER, location, PointerAction::Move { delta: position - previous },
+                INVENTORY_POINTER,
+                location,
+                PointerAction::Move {
+                    delta: position - previous,
+                },
             ));
         }
     } else if let Some(location) = pointer.location.take() {
@@ -370,12 +363,10 @@ fn sync_inventory_pointer(
         return;
     };
     let location = if inventory.open && game_viewport.is_embedded() {
-        game_cursor.position
+        game_cursor
+            .position
             .zip(render_target.normalize(Some(*window)))
-            .map(|(position, target)| Location {
-                target,
-                position,
-            })
+            .map(|(position, target)| Location { target, position })
     } else {
         None
     };
@@ -412,7 +403,8 @@ fn update_cursor_preview(
         &atlas,
         &voxel_atlas,
         &asset_server,
-        #[cfg(since22)] &meshes,
+        #[cfg(since22)]
+        &meshes,
     );
 }
 
@@ -460,9 +452,7 @@ fn scroll_creative_inventory(
 
     let (mut position, computed) = grid.into_inner();
 
-    let max_y = (
-        computed.content_size().y - computed.size().y
-    ).max(0.0) * computed.inverse_scale_factor();
+    let max_y = (computed.content_size().y - computed.size().y).max(0.0) * computed.inverse_scale_factor();
 
     for event in mouse.read() {
         let delta = match event.unit {
@@ -479,19 +469,19 @@ pub struct HotbarPlugin;
 impl Plugin for HotbarPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Hotbar>()
-            .add_systems(PostStartup, (
-                spawn_hotbar, // .after(spawn_player),
-            ))
-            .add_systems(Update, (
+            .add_systems(
+                PostStartup,
                 (
-                    hotbar_keyboard_input,
-                    hotbar_scroll_input,
-                ).run_if(game_view_captured),
+                    spawn_hotbar, // .after(spawn_player),
+                ),
+            )
+            .add_systems(
+                Update,
                 (
-                    update_hotbar_ui,
-                    update_hotbar_icons,
-                ).after(hotbar_keyboard_input),
-            ));
+                    (hotbar_keyboard_input, hotbar_scroll_input).run_if(game_view_captured),
+                    (update_hotbar_ui, update_hotbar_icons).after(hotbar_keyboard_input),
+                ),
+            );
     }
 }
 
@@ -527,7 +517,8 @@ impl Default for Hotbar {
                 VoxelTypeItem::Block(BlockType::BrickGrey),
                 VoxelTypeItem::Block(BlockType::CottonBlue),
                 VoxelTypeItem::Block(BlockType::Glass),
-            ].map(InventoryItem::from),
+            ]
+            .map(InventoryItem::from),
             selected: 0,
         }
     }
@@ -545,7 +536,8 @@ fn spawn_hotbar(
     atlas: Res<VoxelAtlasAssets>,
     camera: Single<Entity, With<PlayerCamera>>,
 ) {
-    let slots: Vec<Box<dyn Scene>> = hotbar.slots
+    let slots: Vec<Box<dyn Scene>> = hotbar
+        .slots
         .iter()
         .copied()
         .enumerate()
@@ -613,7 +605,8 @@ fn populate_inventory_icons(
             &atlas,
             &voxel_atlas,
             &asset_server,
-            #[cfg(since22)] &meshes,
+            #[cfg(since22)]
+            &meshes,
         );
     }
 }
@@ -680,15 +673,13 @@ fn update_hotbar_icons(
             &atlas,
             &voxel_atlas,
             &asset_server,
-            #[cfg(since22)] &meshes,
+            #[cfg(since22)]
+            &meshes,
         );
     }
 }
 
-fn hotbar_keyboard_input(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut hotbar: ResMut<Hotbar>,
-) {
+fn hotbar_keyboard_input(keyboard: Res<ButtonInput<KeyCode>>, mut hotbar: ResMut<Hotbar>) {
     let keys = [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -710,23 +701,17 @@ fn hotbar_keyboard_input(
     }
 }
 
-fn hotbar_scroll_input(
-    mut mouse: MessageReader<MouseWheel>,
-    mut hotbar: ResMut<Hotbar>,
-) {
+fn hotbar_scroll_input(mut mouse: MessageReader<MouseWheel>, mut hotbar: ResMut<Hotbar>) {
     for event in mouse.read() {
         if event.y < 0.0 {
             hotbar.selected = (hotbar.selected + 1) % 10;
         } else if event.y > 0.0 {
             hotbar.selected = (hotbar.selected + 9) % 10;
         }
-    };
+    }
 }
 
-fn update_hotbar_ui(
-    hotbar: Res<Hotbar>,
-    mut slots: Query<(&HotbarSlot, &mut BackgroundColor)>,
-) {
+fn update_hotbar_ui(hotbar: Res<Hotbar>, mut slots: Query<(&HotbarSlot, &mut BackgroundColor)>) {
     if !hotbar.is_changed() {
         return;
     }

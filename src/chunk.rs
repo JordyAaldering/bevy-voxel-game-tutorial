@@ -171,9 +171,7 @@ impl ChunkData {
         #[cfg(since15)]
         let mut mesh = MeshData::new(atlas.layout());
 
-        for (voxel_pos, voxel) in self.iter()
-            .filter(|(_, v)| !matches!(v, VoxelType::Air))
-        {
+        for (voxel_pos, voxel) in self.iter().filter(|(_, v)| !matches!(v, VoxelType::Air)) {
             for direction in Direction::ALL {
                 if self.is_face_visible(neighbors, voxel_pos, direction) {
                     let origin = voxel_pos.local_position();
@@ -192,17 +190,10 @@ impl ChunkData {
     }
 
     #[cfg(since19)]
-    pub fn build_mesh(
-        &self,
-        neighbors: &ChunkNeighbors,
-        chunk_pos: ChunkCoord,
-        atlas: &VoxelAtlas,
-    ) -> Mesh {
+    pub fn build_mesh(&self, neighbors: &ChunkNeighbors, chunk_pos: ChunkCoord, atlas: &VoxelAtlas) -> Mesh {
         let mut voxel_mesh = MeshData::new(atlas.layout());
 
-        for (voxel_pos, voxel) in self.iter()
-            .filter(|(_, v)| v.is_block())
-        {
+        for (voxel_pos, voxel) in self.iter().filter(|(_, v)| v.is_block()) {
             for direction in Direction::ALL {
                 if self.is_face_visible(neighbors, voxel_pos, direction) {
                     let origin = voxel_pos.local_position();
@@ -219,11 +210,7 @@ impl ChunkData {
     }
 
     #[cfg(since19)]
-    pub fn build_terrain_mesh(
-        &self,
-        neighbors: &ChunkNeighbors,
-        atlas: &VoxelAtlas,
-    ) -> Mesh {
+    pub fn build_terrain_mesh(&self, neighbors: &ChunkNeighbors, atlas: &VoxelAtlas) -> Mesh {
         // self.build_density_terrain_mesh(neighbors, atlas)
         self.build_binary_terrain_mesh(neighbors, atlas)
     }
@@ -251,16 +238,13 @@ impl ChunkData {
             Some((chunk, VoxelCoord::new(x % CHUNK_WIDTH, y, z % CHUNK_WIDTH)))
         };
 
-        let index = |x: usize, y: usize, z: usize| {
-            x + (CHUNK_WIDTH + 1) * (y + (CHUNK_HEIGHT + 1) * z)
-        };
+        let index = |x: usize, y: usize, z: usize| x + (CHUNK_WIDTH + 1) * (y + (CHUNK_HEIGHT + 1) * z);
 
         let mut terrain_field = vec![false; (CHUNK_WIDTH + 1) * (CHUNK_HEIGHT + 1) * (CHUNK_WIDTH + 1)];
         for z in 0..=CHUNK_WIDTH {
             for y in 0..=CHUNK_HEIGHT {
                 for x in 0..=CHUNK_WIDTH {
-                    terrain_field[index(x, y, z)] = sample(x, y, z)
-                        .is_some_and(|(chunk, pos)| chunk[pos].is_terrain());
+                    terrain_field[index(x, y, z)] = sample(x, y, z).is_some_and(|(chunk, pos)| chunk[pos].is_terrain());
                 }
             }
         }
@@ -274,9 +258,7 @@ impl ChunkData {
                         (vec3(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5), terrain_field[index(x, y, z)])
                     });
 
-                    if corners.iter().all(|corner| corner.1)
-                        || corners.iter().all(|corner| !corner.1)
-                    {
+                    if corners.iter().all(|corner| corner.1) || corners.iter().all(|corner| !corner.1) {
                         continue;
                     }
 
@@ -285,14 +267,15 @@ impl ChunkData {
                     {
                         // The surface is lit by the brightest voxel around it
                         let light = OFFSETS
-                            .map(|(dx, dy, dz)| self.light_at(neighbors, IVec3::new((x + dx) as i32, (y + dy) as i32, (z + dz) as i32)))
+                            .map(|(dx, dy, dz)| {
+                                self.light_at(neighbors, IVec3::new((x + dx) as i32, (y + dy) as i32, (z + dz) as i32))
+                            })
                             .into_iter()
                             .fold(Vec2::ZERO, Vec2::max);
                         mesh.set_light(light);
                     }
                     mesh.add_binary_marching_cube(corners, |corner, direction| {
-                        let (chunk, pos) = samples[corner]
-                            .expect("A solid terrain sample must reference a voxel");
+                        let (chunk, pos) = samples[corner].expect("A solid terrain sample must reference a voxel");
                         let voxel = chunk[pos];
                         Some(atlas.texture(voxel, direction, variant_seed(chunk.coord, pos)))
                     });
@@ -302,12 +285,7 @@ impl ChunkData {
         mesh.build()
     }
 
-    fn is_face_visible(
-        &self,
-        neighbors: &ChunkNeighbors,
-        voxel_pos: VoxelCoord,
-        direction: Direction,
-    ) -> bool {
+    fn is_face_visible(&self, neighbors: &ChunkNeighbors, voxel_pos: VoxelCoord, direction: Direction) -> bool {
         use bevy::math::CompassQuadrant;
 
         if let Some(neighbor) = self.get_neighbor_voxel(voxel_pos, direction) {
@@ -330,9 +308,15 @@ impl ChunkData {
 
         let neighbor_pos = match compass {
             CompassQuadrant::North => VoxelCoord { z: 0, ..voxel_pos },
-            CompassQuadrant::East  => VoxelCoord { x: 0, ..voxel_pos },
-            CompassQuadrant::South => VoxelCoord { z: CHUNK_WIDTH - 1, ..voxel_pos },
-            CompassQuadrant::West  => VoxelCoord { x: CHUNK_WIDTH - 1, ..voxel_pos },
+            CompassQuadrant::East => VoxelCoord { x: 0, ..voxel_pos },
+            CompassQuadrant::South => VoxelCoord {
+                z: CHUNK_WIDTH - 1,
+                ..voxel_pos
+            },
+            CompassQuadrant::West => VoxelCoord {
+                x: CHUNK_WIDTH - 1,
+                ..voxel_pos
+            },
         };
 
         let neighbor = neighbor_chunk[neighbor_pos];
@@ -452,10 +436,13 @@ mod binary_terrain_tests {
         let Some(VertexAttributeValues::Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
             panic!("missing positions")
         };
-        let area: f32 = positions.chunks_exact(3).map(|triangle| {
-            let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(Vec3::from_array);
-            (b - a).cross(c - a).length() / 2.0
-        }).sum();
+        let area: f32 = positions
+            .chunks_exact(3)
+            .map(|triangle| {
+                let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(Vec3::from_array);
+                (b - a).cross(c - a).length() / 2.0
+            })
+            .sum();
         assert_eq!(area, (CHUNK_WIDTH * CHUNK_WIDTH) as f32);
         assert!(positions.iter().all(|position| position[1] == 3.0));
     }
@@ -491,7 +478,10 @@ mod binary_terrain_tests {
 
         Arc::make_mut(chunks.get_mut(&diagonal).unwrap())[diagonal_pos] = VoxelType::from_block(BlockType::Log);
         let diagonal_block = chunk.build_terrain_mesh(&ChunkNeighbors::from(coord, &chunks), &atlas);
-        assert_eq!(diagonal_block.attribute(Mesh::ATTRIBUTE_POSITION), without_diagonal.attribute(Mesh::ATTRIBUTE_POSITION));
+        assert_eq!(
+            diagonal_block.attribute(Mesh::ATTRIBUTE_POSITION),
+            without_diagonal.attribute(Mesh::ATTRIBUTE_POSITION)
+        );
     }
 
     #[test]
@@ -516,7 +506,8 @@ mod binary_terrain_tests {
 
         chunk[terrain_pos] = VoxelType::from_terrain(TerrainType::Stone);
         let next_to_block = chunk.build_terrain_mesh(&neighbors, &atlas);
-        let Some(VertexAttributeValues::Float32x3(positions)) = next_to_block.attribute(Mesh::ATTRIBUTE_POSITION) else {
+        let Some(VertexAttributeValues::Float32x3(positions)) = next_to_block.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
             panic!("missing positions")
         };
         assert!(!positions.is_empty());

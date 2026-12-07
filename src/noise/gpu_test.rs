@@ -1,11 +1,6 @@
 use super::*;
 
-use bevy::{
-    app::PluginsState,
-    render::RenderPlugin,
-    window::WindowPlugin,
-    winit::WinitPlugin,
-};
+use bevy::{app::PluginsState, render::RenderPlugin, window::WindowPlugin, winit::WinitPlugin};
 
 #[test]
 fn noise_cpu_matches_gpu() {
@@ -23,9 +18,7 @@ fn noise_cpu_matches_gpu() {
                 ..default()
             })
             .disable::<WinitPlugin>(),
-        GpuPlugin {
-            mode: Mode::Auto,
-        },
+        GpuPlugin { mode: Mode::Auto },
     ));
 
     while app.plugins_state() == PluginsState::Adding {
@@ -57,25 +50,18 @@ fn noise_cpu_matches_gpu() {
                 bias: -0.3,
             };
 
-            let task = app.world_mut()
-                .resource_mut::<GpuBackend>()
-                .area3(settings, seed, ChunkCoord::new(x, z));
+            let task = app.world_mut().resource_mut::<GpuBackend>().area3(settings, seed, ChunkCoord::new(x, z));
             requests.push((settings, seed, (x, z), task));
         }
     }
 
     let start = Instant::now();
-    while requests.iter()
-        .any(|(_, _, _, task)| task.receiver.is_empty())
-    {
+    while requests.iter().any(|(_, _, _, task)| task.receiver.is_empty()) {
         app.update();
         assert!(start.elapsed() < TIMEOUT, "noise batches timed out");
     }
 
-    assert!(
-        app.world().resource::<GpuBackend>().gpu.is_some(),
-        "GPU noise failed or fell back to the CPU"
-    );
+    assert!(app.world().resource::<GpuBackend>().gpu.is_some(), "GPU noise failed or fell back to the CPU");
 
     for (settings, seed, (x, z), task) in requests {
         let actual = task.receiver.try_recv().unwrap().unwrap();
@@ -84,15 +70,14 @@ fn noise_cpu_matches_gpu() {
         assert_eq!(actual.len(), expected.len());
         assert!(actual.iter().all(|value| value.is_finite()));
 
-        let max_error = actual.iter()
-            .zip(expected)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
+        let max_error = actual.iter().zip(expected).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
 
         assert!(
             max_error < 0.0002,
             "{:?}, {} octaves: GPU noise differs by {}",
-            settings.noise_type, settings.octaves, max_error
+            settings.noise_type,
+            settings.octaves,
+            max_error
         );
     }
 }

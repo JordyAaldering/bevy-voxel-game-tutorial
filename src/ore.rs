@@ -7,8 +7,7 @@ pub const CELL_SIZE_FACTOR: f32 = 4.0;
 ///
 /// Clusters are placed with Voronoi noise: every cell has one feature point, which is the center
 /// of a cluster. `rarity` controls the threshold and hence the cluster radius.
-#[derive(Clone, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Ore {
     pub name: String,
     /// The voxel that replaces stone.
@@ -30,13 +29,20 @@ impl Ore {
     pub fn noise_settings(&self) -> NoiseSettings {
         NoiseSettings {
             noise_type: NoiseType::Voronoi,
-            frequency: if self.cluster_size > 0.0 { 1.0 / (self.cluster_size * CELL_SIZE_FACTOR) } else { 0.0 },
+            frequency: if self.cluster_size > 0.0 {
+                1.0 / (self.cluster_size * CELL_SIZE_FACTOR)
+            } else {
+                0.0
+            },
             ..default()
         }
     }
 
     pub fn contains_noise(&self, y: i32, value: f32) -> bool {
-        y >= self.min_height && y <= self.max_height && self.cluster_size > 0.0
-            && self.rarity > 0.0 && value <= -1.0 + 0.5 * self.rarity.clamp(0.0, 1.0).cbrt()
+        y >= self.min_height
+            && y <= self.max_height
+            && self.cluster_size > 0.0
+            && self.rarity > 0.0
+            && value <= -1.0 + 0.5 * self.rarity.clamp(0.0, 1.0).cbrt()
     }
 }

@@ -52,12 +52,21 @@ impl std::ops::Add<Direction> for VoxelCoord {
     fn add(self, rhs: Direction) -> Self::Output {
         // We deliberately use `wrapping_sub` to make the value wrap around to an out of bounds value.
         match rhs {
-            Direction::Right  => Self { x: self.x + 1, ..self },
-            Direction::Left   => Self { x: self.x.wrapping_sub(1), ..self },
-            Direction::Top    => Self { y: self.y + 1, ..self },
-            Direction::Bottom => Self { y: self.y.wrapping_sub(1), ..self },
-            Direction::Front  => Self { z: self.z + 1, ..self },
-            Direction::Back   => Self { z: self.z.wrapping_sub(1), ..self },
+            Direction::Right => Self { x: self.x + 1, ..self },
+            Direction::Left => Self {
+                x: self.x.wrapping_sub(1),
+                ..self
+            },
+            Direction::Top => Self { y: self.y + 1, ..self },
+            Direction::Bottom => Self {
+                y: self.y.wrapping_sub(1),
+                ..self
+            },
+            Direction::Front => Self { z: self.z + 1, ..self },
+            Direction::Back => Self {
+                z: self.z.wrapping_sub(1),
+                ..self
+            },
         }
     }
 }

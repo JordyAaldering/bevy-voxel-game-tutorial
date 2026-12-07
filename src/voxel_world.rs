@@ -1,20 +1,23 @@
 use crate::*;
 
-#[allow(unused_imports)]
-use std::sync::Arc;
 #[cfg(since19)]
 use std::collections::HashSet;
+#[allow(unused_imports)]
+use std::sync::Arc;
 
 use better_default::Default;
 #[allow(unused_imports)]
 use bevy::{
-    prelude::*,
     math::CompassQuadrant,
     platform::collections::HashMap,
-    tasks::{AsyncComputeTaskPool, futures_lite::future, Task, block_on},
+    prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future},
 };
 #[allow(unused_imports)]
-use bevy_inspector_egui::{egui, bevy_egui::{EguiContexts, EguiPrimaryContextPass}};
+use bevy_inspector_egui::{
+    bevy_egui::{EguiContexts, EguiPrimaryContextPass},
+    egui,
+};
 
 #[cfg(all(since07, until14))]
 pub const ATLAS_COLUMNS: u32 = 9;
@@ -38,9 +41,7 @@ pub struct VoxelWorldPlugin {
 impl VoxelWorldPlugin {
     #[allow(dead_code)]
     pub fn empty_world() -> Self {
-        Self {
-            generate_world: false,
-        }
+        Self { generate_world: false }
     }
 }
 
@@ -78,11 +79,7 @@ impl ExplicitAirBlocks {
 const EMPTY_WORLD_CHUNK_RADIUS: i32 = 2;
 
 #[cfg(since19)]
-fn spawn_empty_world_chunks(
-    mut commands: Commands,
-    mut world: ResMut<VoxelWorld>,
-    material: Res<ChunkMaterial>,
-) {
+fn spawn_empty_world_chunks(mut commands: Commands, mut world: ResMut<VoxelWorld>, material: Res<ChunkMaterial>) {
     let radius = EMPTY_WORLD_CHUNK_RADIUS;
     for z in -radius..=radius {
         for x in -radius..=radius {
@@ -104,11 +101,7 @@ fn spawn_empty_chunks_around_player(
     let center = ChunkCoord::from_position(player.translation.x, player.translation.z);
     let radius = EMPTY_WORLD_CHUNK_RADIUS;
     let coords: Vec<_> = (-radius..=radius)
-        .flat_map(|z| {
-            (-radius..=radius).map(move |x| {
-                ChunkCoord::new(center.x + x, center.z + z)
-            })
-        })
+        .flat_map(|z| (-radius..=radius).map(move |x| ChunkCoord::new(center.x + x, center.z + z)))
         .collect();
 
     for coord in coords {
@@ -146,42 +139,43 @@ impl Plugin for VoxelWorldPlugin {
         app.add_systems(EguiPrimaryContextPass, chunk_debug_ui);
 
         #[cfg(since08)]
-        app.add_systems(PostUpdate, (
-                poll_mesh_tasks,
-                remesh_chunks,
-            ).chain()
-        );
+        app.add_systems(PostUpdate, (poll_mesh_tasks, remesh_chunks).chain());
 
         #[cfg(all(since10, until12))]
-        app.add_systems(Update,
+        app.add_systems(
+            Update,
             (
-                    spawn_chunks_around_player,
-                    retire_distant_chunks,
-                    despawn_retired_chunks,
-                    poll_mesh_tasks,
-                    remesh_chunks,
-                ).chain()
-            );
+                spawn_chunks_around_player,
+                retire_distant_chunks,
+                despawn_retired_chunks,
+                poll_mesh_tasks,
+                remesh_chunks,
+            )
+                .chain(),
+        );
 
         #[cfg(since19)]
         {
             app.add_observer(on_chunk_data_changed);
 
             if self.generate_world {
-                app.add_systems(Update, (
-                    spawn_chunks_around_player,
-                    retire_distant_chunks,
-                    despawn_retired_chunks,
-                    poll_chunk_generation_tasks,
-                    start_chunk_generation_tasks,
-                ).chain());
+                app.add_systems(
+                    Update,
+                    (
+                        spawn_chunks_around_player,
+                        retire_distant_chunks,
+                        despawn_retired_chunks,
+                        poll_chunk_generation_tasks,
+                        start_chunk_generation_tasks,
+                    )
+                        .chain(),
+                );
             } else {
-                app.add_systems(Startup, spawn_empty_world_chunks)
-                .add_systems(Update, (
-                    spawn_empty_chunks_around_player,
-                    poll_chunk_generation_tasks,
-                    start_chunk_generation_tasks,
-                ).chain());
+                app.add_systems(Startup, spawn_empty_world_chunks).add_systems(
+                    Update,
+                    (spawn_empty_chunks_around_player, poll_chunk_generation_tasks, start_chunk_generation_tasks)
+                        .chain(),
+                );
             }
         }
     }
@@ -234,8 +228,7 @@ impl VoxelWorld {
     }
 
     pub fn is_solid(&self, pos: WorldCoord) -> bool {
-        self.get_voxel(pos)
-            .is_some_and(VoxelType::is_solid)
+        self.get_voxel(pos).is_some_and(VoxelType::is_solid)
     }
 }
 
@@ -246,7 +239,6 @@ impl VoxelWorld {
         self.chunks.get_mut(&pos)
     }
 
-
     /// Spawns an entity for the chunk at `coord`. The voxel data is generated only
     /// if it does not exist yet, so earlier modifications survive unloading.
     #[cfg(until12)]
@@ -256,12 +248,14 @@ impl VoxelWorld {
         coord: ChunkCoord,
         generate_chunk: impl FnOnce(&mut ChunkData),
     ) -> Entity {
-        let entity = commands.spawn((
-            Name::new(format!("Chunk {coord}")),
-            Transform::from_translation(coord.position()),
-            Chunk::new(coord),
-            NeedsRemesh,
-        )).id();
+        let entity = commands
+            .spawn((
+                Name::new(format!("Chunk {coord}")),
+                Transform::from_translation(coord.position()),
+                Chunk::new(coord),
+                NeedsRemesh,
+            ))
+            .id();
 
         if let Some(chunk) = self.get_chunk_mut(coord) {
             Arc::make_mut(chunk).set_entity(entity);
@@ -378,10 +372,7 @@ impl VoxelWorld {
         for &dz in z_offsets {
             for &dx in x_offsets {
                 if dx != 0 || dz != 0 {
-                    self.notify_chunk(
-                        commands,
-                        ChunkCoord::new(chunk_pos.x + dx, chunk_pos.z + dz),
-                    );
+                    self.notify_chunk(commands, ChunkCoord::new(chunk_pos.x + dx, chunk_pos.z + dz));
                 }
             }
         }
@@ -396,7 +387,6 @@ impl VoxelWorld {
             }
         }
     }
-
 }
 
 #[cfg(since08)]
@@ -404,40 +394,34 @@ impl std::ops::Index<&Chunk> for VoxelWorld {
     type Output = ChunkData;
 
     fn index(&self, chunk: &Chunk) -> &Self::Output {
-        self.chunks.get(&chunk.coord)
-            .expect("A chunk entity cannot exist without its data")
+        self.chunks.get(&chunk.coord).expect("A chunk entity cannot exist without its data")
     }
 }
 
 #[cfg(since08)]
 impl std::ops::IndexMut<&Chunk> for VoxelWorld {
     fn index_mut(&mut self, chunk: &Chunk) -> &mut Self::Output {
-        Arc::make_mut(
-            self.chunks.get_mut(&chunk.coord)
-                .expect("A chunk entity cannot exist without its data"),
-        )
+        Arc::make_mut(self.chunks.get_mut(&chunk.coord).expect("A chunk entity cannot exist without its data"))
     }
 }
 
 #[cfg(since13)]
 impl VoxelWorld {
     #[cfg(since19)]
-    pub fn spawn_empty_chunk(
-        &mut self,
-        commands: &mut Commands,
-        coord: ChunkCoord,
-    ) -> Option<Entity> {
+    pub fn spawn_empty_chunk(&mut self, commands: &mut Commands, coord: ChunkCoord) -> Option<Entity> {
         if self.chunks.contains_key(&coord) {
             return None;
         }
 
-        let entity = commands.spawn((
-            Name::new(format!("Chunk {coord}")),
-            Transform::from_translation(coord.position()),
-            InheritedVisibility::default(),
-            Chunk::new(coord),
-            NeedsGenerationCheck,
-        )).id();
+        let entity = commands
+            .spawn((
+                Name::new(format!("Chunk {coord}")),
+                Transform::from_translation(coord.position()),
+                InheritedVisibility::default(),
+                Chunk::new(coord),
+                NeedsGenerationCheck,
+            ))
+            .id();
         let mut chunk = ChunkData::new(coord, entity);
         chunk.generation_phase = ChunkGenerationPhase::Done;
         self.add_chunk(coord, Arc::new(chunk));
@@ -446,12 +430,14 @@ impl VoxelWorld {
     }
 
     pub fn spawn_chunk(&mut self, commands: &mut Commands, coord: ChunkCoord) -> Entity {
-        let entity = commands.spawn((
-            Name::new(format!("Chunk {coord}")),
-            Transform::from_translation(coord.position()),
-            InheritedVisibility::default(),
-            Chunk::new(coord),
-        )).id();
+        let entity = commands
+            .spawn((
+                Name::new(format!("Chunk {coord}")),
+                Transform::from_translation(coord.position()),
+                InheritedVisibility::default(),
+                Chunk::new(coord),
+            ))
+            .id();
 
         if let Some(chunk) = self.chunks.get_mut(&coord) {
             Arc::make_mut(chunk).set_entity(entity);
@@ -460,8 +446,7 @@ impl VoxelWorld {
             let chunk = ChunkData::new(coord, entity);
 
             #[cfg(since14)]
-            let chunk = ChunkData::load(coord, entity)
-                .unwrap_or_else(|| ChunkData::new(coord, entity));
+            let chunk = ChunkData::load(coord, entity).unwrap_or_else(|| ChunkData::new(coord, entity));
 
             self.add_chunk(coord, Arc::new(chunk));
         }
@@ -478,12 +463,9 @@ impl VoxelWorld {
 
     /// Whether all neighbors required by `phase` have completed the phase before it.
     pub fn neighbors_ready_for(&self, coord: ChunkCoord, phase: ChunkGenerationPhase) -> bool {
-        phase.neighbor_requirement()
-            .offsets()
-            .all(|(dx, dz)| {
-                self.get_chunk_neighbor(coord, dx, dz)
-                    .is_some_and(|neighbor| neighbor.generation_phase >= phase)
-            })
+        phase.neighbor_requirement().offsets().all(|(dx, dz)| {
+            self.get_chunk_neighbor(coord, dx, dz).is_some_and(|neighbor| neighbor.generation_phase >= phase)
+        })
     }
 
     /// Notifies the chunk at `coord` that its, or its neighbors' voxel data has changed.
@@ -509,42 +491,30 @@ impl VoxelWorld {
 #[cfg(since10)]
 impl VoxelWorld {
     fn is_loaded(&self, coord: ChunkCoord) -> bool {
-        self.chunks.get(&coord)
-            .is_some_and(|chunk| chunk.entity().is_some())
+        self.chunks.get(&coord).is_some_and(|chunk| chunk.entity().is_some())
     }
 }
 
 #[cfg(only05)]
 pub fn chunk_debug_ui(mut contexts: EguiContexts, world: Res<VoxelWorld>) -> Result {
-    egui::Window::new("Chunks")
-        .show(contexts.ctx_mut()?, |ui| {
-            ui.label(format!("Loaded chunks: {}", world.chunks.len()));
+    egui::Window::new("Chunks").show(contexts.ctx_mut()?, |ui| {
+        ui.label(format!("Loaded chunks: {}", world.chunks.len()));
 
-            ui.separator();
+        ui.separator();
 
-            for (coord, chunk) in &world.chunks {
-                let solid_voxels = chunk.iter()
-                    .filter(|(_, v)| !matches!(v, crate::VoxelType::Air))
-                    .count();
+        for (coord, chunk) in &world.chunks {
+            let solid_voxels = chunk.iter().filter(|(_, v)| !matches!(v, crate::VoxelType::Air)).count();
 
-                ui.collapsing(
-                    format!("Chunk {coord}"),
-                |ui| ui.label(format!("Solid voxels: {solid_voxels}")),
-                );
-            }
-        });
+            ui.collapsing(format!("Chunk {coord}"), |ui| ui.label(format!("Solid voxels: {solid_voxels}")));
+        }
+    });
 
     Ok(())
 }
 
 #[cfg(until05)]
-fn setup_chunk_material(
-    mut commands: Commands,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let material = materials.add(
-        Color::linear_rgb(0.2, 0.7, 0.3)
-    );
+fn setup_chunk_material(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let material = materials.add(Color::linear_rgb(0.2, 0.7, 0.3));
 
     commands.insert_resource(ChunkMaterial(material));
 }
@@ -582,8 +552,7 @@ fn setup_chunk_material(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let (atlas, image) = build_voxel_atlas(&mut images)
-        .unwrap_or_else(|e| panic!("Failed to build voxel atlas: {e}"));
+    let (atlas, image) = build_voxel_atlas(&mut images).unwrap_or_else(|e| panic!("Failed to build voxel atlas: {e}"));
     let texture = images.add(image);
     commands.insert_resource(SharedVoxelAtlas(Arc::new(atlas)));
 
@@ -604,8 +573,7 @@ fn setup_chunk_material(
     mut materials: ResMut<Assets<ChunkMaterialAsset>>,
     mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    let (atlas, image) = build_voxel_atlas(&mut images)
-        .unwrap_or_else(|e| panic!("Failed to build voxel atlas: {e}"));
+    let (atlas, image) = build_voxel_atlas(&mut images).unwrap_or_else(|e| panic!("Failed to build voxel atlas: {e}"));
 
     let texture = images.add(image);
     let layout = atlas_layouts.add(atlas.layout().clone());
@@ -666,9 +634,7 @@ fn remesh_chunks(
             mesh
         });
 
-        commands.entity(entity)
-            .remove::<NeedsRemesh>()
-            .insert(MeshTask(task));
+        commands.entity(entity).remove::<NeedsRemesh>().insert(MeshTask(task));
     }
 }
 
@@ -693,7 +659,6 @@ fn poll_mesh_tasks(
                 // The chunk does not have a mesh yet, so spawn one
                 commands.entity(entity).insert(Mesh3d(meshes.add(mesh)));
             }
-
         }
 
         commands.entity(entity).remove::<MeshTask>();
@@ -718,15 +683,12 @@ fn spawn_chunks_around_player(
         for dx in -load_radius_chunks..=load_radius_chunks {
             let coord = ChunkCoord::new(center.x + dx, center.z + dz);
 
-            if !chunk_is_in_spawn_radius(coord, player_position)
-                || world.is_loaded(coord)
-            {
+            if !chunk_is_in_spawn_radius(coord, player_position) || world.is_loaded(coord) {
                 continue;
             }
 
             #[cfg(until12)]
-            let entity = world.spawn_chunk(&mut commands, coord,
-                |chunk| crate::generate_chunk(chunk, &config));
+            let entity = world.spawn_chunk(&mut commands, coord, |chunk| crate::generate_chunk(chunk, &config));
             #[cfg(since13)]
             let entity = world.spawn_chunk(&mut commands, coord);
             commands.entity(entity).insert(MeshMaterial3d(material.0.clone()));
@@ -763,10 +725,7 @@ pub fn chunk_load_radius() -> i32 {
 }
 
 #[cfg(since10)]
-pub fn chunk_is_in_despawn_radius(
-    coord: ChunkCoord,
-    player_position: Vec2,
-) -> bool {
+pub fn chunk_is_in_despawn_radius(coord: ChunkCoord, player_position: Vec2) -> bool {
     let half_chunk = CHUNK_WIDTH as f32 * 0.5;
     let center = coord.position().xz() + Vec2::splat(half_chunk);
     position_is_in_despawn_radius(center, player_position)
@@ -781,8 +740,7 @@ pub fn chunk_is_in_spawn_radius(coord: ChunkCoord, player_position: Vec2) -> boo
 
 #[cfg(since10)]
 pub fn position_is_in_despawn_radius(position: Vec2, player_position: Vec2) -> bool {
-    let radius =
-        chunk_load_radius() as f32 * CHUNK_WIDTH as f32 + CHUNK_DESPAWN_PADDING;
+    let radius = chunk_load_radius() as f32 * CHUNK_WIDTH as f32 + CHUNK_DESPAWN_PADDING;
     player_position.distance_squared(position) <= radius * radius
 }
 
@@ -900,10 +858,12 @@ fn generate_caves(chunk: &mut ChunkData, config: &WorldConfig, noise: &[f32]) {
             for y in 1..=height {
                 let pos = VoxelCoord::new(x, y, z);
                 if noise[pos.index()] > config.caves.threshold {
-                    #[cfg(until18)] {
+                    #[cfg(until18)]
+                    {
                         chunk[pos] = VoxelType::Air;
                     }
-                    #[cfg(since19)] {
+                    #[cfg(since19)]
+                    {
                         chunk[pos] = VoxelType::AIR;
                     }
                 }
@@ -922,9 +882,12 @@ fn generate_ores(chunk: &mut ChunkData, config: &WorldConfig, maps: &[Vec<f32>])
                 if chunk[coord] != VoxelType::Stone {
                     continue;
                 }
-                if let Some(ore) = config.ores.iter().zip(maps).find_map(|(ore, map)| {
-                    ore.contains_noise(y as i32, map[coord.index()]).then_some(ore.voxel)
-                }) {
+                if let Some(ore) = config
+                    .ores
+                    .iter()
+                    .zip(maps)
+                    .find_map(|(ore, map)| ore.contains_noise(y as i32, map[coord.index()]).then_some(ore.voxel))
+                {
                     chunk[coord] = ore;
                 }
             }
@@ -943,13 +906,12 @@ fn generate_ores(chunk: &mut ChunkData, config: &WorldConfig, maps: &[Vec<f32>])
                     continue;
                 }
 
-                if let Some(ore) = config.ores
+                if let Some(ore) = config
+                    .ores
                     .iter()
                     .zip(maps)
-                    .find_map(|(ore, map)|
+                    .find_map(|(ore, map)| ore.contains_noise(y as i32, map[coord.index()]).then_some(ore.voxel))
                 {
-                    ore.contains_noise(y as i32, map[coord.index()]).then_some(ore.voxel)
-                }) {
                     chunk[coord] = VoxelType::from_terrain(ore);
                 }
             }
@@ -961,10 +923,7 @@ fn generate_ores(chunk: &mut ChunkData, config: &WorldConfig, maps: &[Vec<f32>])
 fn generate_structures(coord: ChunkCoord, config: &TerrainConfig) -> Vec<WorldCoord> {
     /// Local (x, z) columns of each chunk that get a tree: one in the middle, and one in the corner
     /// whose leaves overflow into three neighbouring chunks.
-    const TREE_COLUMNS: [(usize, usize); 2] = [
-        (CHUNK_WIDTH / 2, CHUNK_WIDTH / 2),
-        (CHUNK_WIDTH - 1, CHUNK_WIDTH - 1),
-    ];
+    const TREE_COLUMNS: [(usize, usize); 2] = [(CHUNK_WIDTH / 2, CHUNK_WIDTH / 2), (CHUNK_WIDTH - 1, CHUNK_WIDTH - 1)];
 
     let heights = config.height.area2(config.seed, coord.x, coord.z);
     let mut origins = Vec::new();
@@ -1131,7 +1090,8 @@ fn poll_chunk_generation_tasks(
             ChunkGenerationResult::Structures(origins) => {
                 assert_eq!(world[chunk].generation_phase, ChunkGenerationPhase::Structures);
                 for origin in origins {
-                    #[cfg(until20)] {
+                    #[cfg(until20)]
+                    {
                         // A cave may have removed the surface below the tree.
                         let ground = origin + Direction::Bottom;
                         if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
@@ -1139,20 +1099,23 @@ fn poll_chunk_generation_tasks(
                         }
                         world.place_structure(&structures.tree, origin);
                     }
-                    #[cfg(since21)] {
+                    #[cfg(since21)]
+                    {
                         let ground = origin.origin + Direction::Bottom;
                         if world.chunks[&chunk.coord][ground.local_coord()] == VoxelType::AIR {
                             continue;
                         }
                         match &origin.asset {
                             StructureAsset::Voxel(name) => {
-                                let structure = structures.structures.get(name).ok_or_else(|| {
-                                    BevyError::error(format!("Unknown voxel structure: {name}"))
-                                })?;
+                                let structure = structures
+                                    .structures
+                                    .get(name)
+                                    .ok_or_else(|| BevyError::error(format!("Unknown voxel structure: {name}")))?;
                                 #[cfg(until21)]
                                 world.place_structure(structure, origin.origin);
                                 #[cfg(since22)]
-                                world.place_structure(&mut commands, &mesh_structures, structure, origin.origin)
+                                world
+                                    .place_structure(&mut commands, &mesh_structures, structure, origin.origin)
                                     .map_err(BevyError::error)?;
                             }
                             #[cfg(until21)]
@@ -1161,9 +1124,9 @@ fn poll_chunk_generation_tasks(
                             }
                             #[cfg(since22)]
                             StructureAsset::Mesh(name) => {
-                                let id = mesh_structures.id(name).ok_or_else(|| {
-                                    BevyError::error(format!("Unknown mesh structure: {name}"))
-                                })?;
+                                let id = mesh_structures
+                                    .id(name)
+                                    .ok_or_else(|| BevyError::error(format!("Unknown mesh structure: {name}")))?;
                                 // A fixed rotation is chosen by whoever places it, which a biome cannot do
                                 if mesh_structures[id].rotation == MeshRotation::Fixed {
                                     return Err(BevyError::error(format!(
@@ -1204,20 +1167,24 @@ fn poll_chunk_generation_tasks(
                         meshes.insert(terrain_handle, terrain)?;
                     }
                     None => {
-                        let voxels = commands.spawn((
-                            VoxelMesh,
-                            Name::new("Voxels mesh"),
-                            Mesh3d(meshes.add(voxels)),
-                            MeshMaterial3d(material.0.clone()),
-                            ChildOf(entity),
-                        )).id();
-                        let terrain = commands.spawn((
-                            TerrainMesh,
-                            Name::new("Terrain mesh"),
-                            Mesh3d(meshes.add(terrain)),
-                            MeshMaterial3d(material.0.clone()),
-                            ChildOf(entity),
-                        )).id();
+                        let voxels = commands
+                            .spawn((
+                                VoxelMesh,
+                                Name::new("Voxels mesh"),
+                                Mesh3d(meshes.add(voxels)),
+                                MeshMaterial3d(material.0.clone()),
+                                ChildOf(entity),
+                            ))
+                            .id();
+                        let terrain = commands
+                            .spawn((
+                                TerrainMesh,
+                                Name::new("Terrain mesh"),
+                                Mesh3d(meshes.add(terrain)),
+                                MeshMaterial3d(material.0.clone()),
+                                ChildOf(entity),
+                            ))
+                            .id();
                         commands.entity(entity).insert(ChunkMeshes { voxels, terrain });
                     }
                 }
@@ -1247,10 +1214,8 @@ fn poll_chunk_generation_tasks(
 fn start_chunk_generation_tasks(
     mut commands: Commands,
     world: Res<VoxelWorld>,
-    #[cfg(until16)]
-    config: Res<TerrainConfig>,
-    #[cfg(since17)]
-    config: Res<WorldConfig>,
+    #[cfg(until16)] config: Res<TerrainConfig>,
+    #[cfg(since17)] config: Res<WorldConfig>,
     #[cfg(until14)] atlas: Res<VoxelAtlas>,
     #[cfg(since15)] atlas: Res<SharedVoxelAtlas>,
     chunks: Query<(Entity, &Chunk), (With<NeedsGenerationCheck>, Without<ChunkGenerationTask>)>,
@@ -1263,10 +1228,13 @@ fn start_chunk_generation_tasks(
         let phase = data.generation_phase;
         commands.entity(entity).remove::<NeedsGenerationCheck>();
 
-        if !world.neighbors_ready_for(chunk.coord, match phase {
-            ChunkGenerationPhase::Done => ChunkGenerationPhase::Mesh,
-            _ => phase,
-        }) {
+        if !world.neighbors_ready_for(
+            chunk.coord,
+            match phase {
+                ChunkGenerationPhase::Done => ChunkGenerationPhase::Mesh,
+                _ => phase,
+            },
+        ) {
             continue;
         }
 
@@ -1297,9 +1265,7 @@ fn start_chunk_generation_tasks(
                 })
             }
             #[cfg(since17)]
-            ChunkGenerationPhase::Height |
-            ChunkGenerationPhase::Ores |
-            ChunkGenerationPhase::Caves => {
+            ChunkGenerationPhase::Height | ChunkGenerationPhase::Ores | ChunkGenerationPhase::Caves => {
                 let data = Arc::clone(data);
                 let config = config.clone();
                 let coord = chunk.coord;
@@ -1307,16 +1273,15 @@ fn start_chunk_generation_tasks(
                 pool.spawn(async move {
                     let mut generated = Box::new((*data).clone());
                     let maps: Vec<Vec<f32>> = match phase {
-                        ChunkGenerationPhase::Ores => config.ores.iter().enumerate()
-                            .map(|(index, ore)| ore.noise_settings().area3(
-                                config.ore_seed(index),
-                                coord.x,
-                                coord.z,
-                            ))
+                        ChunkGenerationPhase::Ores => config
+                            .ores
+                            .iter()
+                            .enumerate()
+                            .map(|(index, ore)| ore.noise_settings().area3(config.ore_seed(index), coord.x, coord.z))
                             .collect(),
-                        ChunkGenerationPhase::Caves => vec![
-                            config.caves.noise.area3(config.cave_seed(), coord.x, coord.z),
-                        ],
+                        ChunkGenerationPhase::Caves => {
+                            vec![config.caves.noise.area3(config.cave_seed(), coord.x, coord.z)]
+                        }
                         _ => Vec::new(),
                     };
                     match phase {
@@ -1333,9 +1298,7 @@ fn start_chunk_generation_tasks(
                 let coord = chunk.coord;
                 let config = config.clone();
                 trace!("Generating structures for chunk {}", coord);
-                pool.spawn(async move {
-                    ChunkGenerationResult::Structures(generate_structures(coord, &config))
-                })
+                pool.spawn(async move { ChunkGenerationResult::Structures(generate_structures(coord, &config)) })
             }
             ChunkGenerationPhase::Mesh | ChunkGenerationPhase::Done => {
                 if !world.neighbors_ready_for(chunk.coord, ChunkGenerationPhase::Mesh) {
@@ -1380,10 +1343,13 @@ fn start_chunk_generation_tasks(
 
         let phase = data.generation_phase;
 
-        if !world.neighbors_ready_for(chunk.coord, match phase {
-            ChunkGenerationPhase::Done => ChunkGenerationPhase::Mesh,
-            _ => phase,
-        }) {
+        if !world.neighbors_ready_for(
+            chunk.coord,
+            match phase {
+                ChunkGenerationPhase::Done => ChunkGenerationPhase::Mesh,
+                _ => phase,
+            },
+        ) {
             commands.entity(entity).remove::<NeedsGenerationCheck>();
             continue;
         }
@@ -1395,10 +1361,17 @@ fn start_chunk_generation_tasks(
                 let data = Arc::clone(data);
                 let config = config.clone();
                 let noise_tasks: Vec<_> = match phase {
-                    ChunkGenerationPhase::Ores => config.ores.iter().enumerate()
-                        .map(|(index, ore)| noise_backend.area3(ore.noise_settings(), config.ore_seed(index), chunk.coord))
+                    ChunkGenerationPhase::Ores => config
+                        .ores
+                        .iter()
+                        .enumerate()
+                        .map(|(index, ore)| {
+                            noise_backend.area3(ore.noise_settings(), config.ore_seed(index), chunk.coord)
+                        })
                         .collect(),
-                    ChunkGenerationPhase::Caves => vec![noise_backend.area3(config.caves.noise, config.cave_seed(), chunk.coord)],
+                    ChunkGenerationPhase::Caves => {
+                        vec![noise_backend.area3(config.caves.noise, config.cave_seed(), chunk.coord)]
+                    }
                     _ => Vec::new(),
                 };
                 trace!("Generating {:?} for chunk {}", phase, chunk.coord);
@@ -1426,9 +1399,7 @@ fn start_chunk_generation_tasks(
 
                 trace!("Generating structures for chunk {}", coord);
 
-                pool.spawn(async move {
-                    ChunkGenerationResult::Structures(generate_structures(coord, &config))
-                })
+                pool.spawn(async move { ChunkGenerationResult::Structures(generate_structures(coord, &config)) })
             }
             #[cfg(since23)]
             ChunkGenerationPhase::Lighting => {
@@ -1445,8 +1416,7 @@ fn start_chunk_generation_tasks(
                     }
                 })
             }
-            ChunkGenerationPhase::Mesh |
-            ChunkGenerationPhase::Done => {
+            ChunkGenerationPhase::Mesh | ChunkGenerationPhase::Done => {
                 let data = Arc::clone(data);
                 let neighbors = ChunkNeighbors::from(chunk.coord, &world.chunks);
                 let atlas = Arc::clone(&atlas.0);
@@ -1454,9 +1424,8 @@ fn start_chunk_generation_tasks(
                 trace!("Generating mesh for chunk {}", coord);
 
                 #[cfg(until18)]
-                let task = pool.spawn(async move {
-                    ChunkGenerationResult::Mesh(data.build_mesh(&neighbors, coord, &atlas))
-                });
+                let task =
+                    pool.spawn(async move { ChunkGenerationResult::Mesh(data.build_mesh(&neighbors, coord, &atlas)) });
                 #[cfg(since19)]
                 let task = pool.spawn(async move {
                     ChunkGenerationResult::Mesh {
@@ -1492,7 +1461,9 @@ impl VoxelWorld {
                 continue;
             }
 
-            let chunk = self.chunks.get_mut(&coord.chunk_coord())
+            let chunk = self
+                .chunks
+                .get_mut(&coord.chunk_coord())
                 .expect("Structure generation requires all neighboring chunk data");
             Arc::make_mut(chunk)[coord.local_coord()] = voxel.voxel;
         }
@@ -1508,7 +1479,9 @@ impl VoxelWorld {
                 continue;
             }
 
-            let chunk = self.chunks.get_mut(&coord.chunk_coord())
+            let chunk = self
+                .chunks
+                .get_mut(&coord.chunk_coord())
                 .expect("Structure generation requires all neighboring chunk data");
             let chunk = Arc::make_mut(chunk);
             let local = coord.local_coord();
@@ -1534,7 +1507,9 @@ impl VoxelWorld {
                 continue;
             }
 
-            let chunk = self.chunks.get_mut(&coord.chunk_coord())
+            let chunk = self
+                .chunks
+                .get_mut(&coord.chunk_coord())
                 .expect("Structure generation requires all neighboring chunk data");
             let chunk = Arc::make_mut(chunk);
             let local = coord.local_coord();
@@ -1544,8 +1519,7 @@ impl VoxelWorld {
         }
 
         for mesh in &structure.meshes {
-            let id = mesh_structures.id(&mesh.mesh)
-                .ok_or_else(|| format!("Unknown mesh structure: {}", mesh.mesh))?;
+            let id = mesh_structures.id(&mesh.mesh).ok_or_else(|| format!("Unknown mesh structure: {}", mesh.mesh))?;
             self.place_mesh(commands, mesh_structures, id, origin + mesh.pos, mesh.quarter_turns.unwrap_or(0));
         }
         Ok(())

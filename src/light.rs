@@ -72,11 +72,7 @@ impl ChunkData {
             return Vec2::ZERO;
         };
 
-        let local = VoxelCoord::new(
-            pos.x.rem_euclid(width) as usize,
-            pos.y as usize,
-            pos.z.rem_euclid(width) as usize,
-        );
+        let local = VoxelCoord::new(pos.x.rem_euclid(width) as usize, pos.y as usize, pos.z.rem_euclid(width) as usize);
         vec2(light.block(local) as f32, light.sky(local) as f32) / MAX_LIGHT_LEVEL as f32
     }
 
@@ -103,12 +99,7 @@ pub fn chunks_lit_through(pos: VoxelCoord) -> impl Iterator<Item = (i32, i32)> {
 }
 
 /// The centre chunk for offset `(0, 0)`, or one of its neighbors.
-fn chunk_at<'a>(
-    chunk: &'a ChunkData,
-    neighbors: &'a ChunkNeighbors,
-    dx: i32,
-    dz: i32,
-) -> Option<&'a ChunkData> {
+fn chunk_at<'a>(chunk: &'a ChunkData, neighbors: &'a ChunkNeighbors, dx: i32, dz: i32) -> Option<&'a ChunkData> {
     if (dx, dz) == (0, 0) {
         Some(chunk)
     } else {
@@ -197,13 +188,7 @@ impl LightInput {
 
 /// Adds the voxels of the chunk at chunk offset `(dx, dz)` from the centre chunk.
 /// Voxels outside of the lightmap can never influence the centre chunk and are skipped.
-fn add_chunk(
-    chunk: &ChunkData,
-    dx: i32,
-    dz: i32,
-    transparent: &mut LightMap,
-    sources: &mut BTreeMap<usize, LightMap>,
-) {
+fn add_chunk(chunk: &ChunkData, dx: i32, dz: i32, transparent: &mut LightMap, sources: &mut BTreeMap<usize, LightMap>) {
     let base_x = PAD as i32 + dx * CHUNK_WIDTH as i32;
     let base_z = PAD as i32 + dz * CHUNK_WIDTH as i32;
 
@@ -376,10 +361,7 @@ mod tests {
     #[test]
     fn weaker_sources_are_added_later() {
         let open = map(|_, _, _| true);
-        let sources = BTreeMap::from([
-            (17, point(PAD, 10, PAD)),
-            (5, point(PAD + 20, 10, PAD)),
-        ]);
+        let sources = BTreeMap::from([(17, point(PAD, 10, PAD)), (5, point(PAD + 20, 10, PAD))]);
         let levels = flood(&open, &sources);
 
         assert_eq!(at(&levels, 20, 10, 0), 5);

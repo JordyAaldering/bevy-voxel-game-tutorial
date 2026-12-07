@@ -12,24 +12,13 @@ use better_default::Default;
 use bevy::{
     prelude::*,
     render::{
-        Render,
-        RenderApp,
+        Render, RenderApp,
         render_resource::{
-            BindGroupLayoutDescriptor,
-            BindGroupLayoutEntries,
-            CachedComputePipelineId,
-            CachedPipelineState,
-            ComputePipeline,
-            ComputePipelineDescriptor,
-            PipelineCache,
-            ShaderStages,
+            BindGroupLayoutDescriptor, BindGroupLayoutEntries, CachedComputePipelineId, CachedPipelineState,
+            ComputePipeline, ComputePipelineDescriptor, PipelineCache, ShaderStages,
             binding_types::{storage_buffer, storage_buffer_read_only},
         },
-        renderer::{
-            RenderAdapterInfo,
-            RenderDevice,
-            RenderQueue,
-        },
+        renderer::{RenderAdapterInfo, RenderDevice, RenderQueue},
     },
     shader::{Shader, ShaderCacheError},
     tasks::AsyncComputeTaskPool,
@@ -76,21 +65,21 @@ impl Plugin for GpuPlugin {
         let bridge = PipelineBridge::default();
 
         app.insert_resource(bridge.clone())
-            .insert_resource(GpuConfig {
-                mode: self.mode,
-            })
+            .insert_resource(GpuConfig { mode: self.mode })
             .add_systems(Startup, initialize)
             .add_systems(Update, poll);
 
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
-            render_app
-                .insert_resource(bridge)
-                .add_systems(Render, compile_pipeline);
+            render_app.insert_resource(bridge).add_systems(Render, compile_pipeline);
         }
     }
 }
 
-fn compile_pipeline(bridge: Res<PipelineBridge>, cache: Res<PipelineCache>, mut id: Local<Option<CachedComputePipelineId>>) {
+fn compile_pipeline(
+    bridge: Res<PipelineBridge>,
+    cache: Res<PipelineCache>,
+    mut id: Local<Option<CachedComputePipelineId>>,
+) {
     let mut state = bridge.0.lock().expect("noise pipeline lock poisoned");
 
     if state.result.is_some() {
@@ -98,24 +87,22 @@ fn compile_pipeline(bridge: Res<PipelineBridge>, cache: Res<PipelineCache>, mut 
     }
 
     if id.is_none() {
-        let Some(shader) = state.shader.clone() else {
-            return
-        };
+        let Some(shader) = state.shader.clone() else { return };
 
         let layout = BindGroupLayoutDescriptor::new(
             "noise batch",
             &BindGroupLayoutEntries::sequential(
                 ShaderStages::COMPUTE,
-                (
-                    storage_buffer_read_only::<Vec<u32>>(false),
-                    storage_buffer::<Vec<f32>>(false),
-                ),
+                (storage_buffer_read_only::<Vec<u32>>(false), storage_buffer::<Vec<f32>>(false)),
             ),
         );
 
         *id = Some(cache.queue_compute_pipeline(ComputePipelineDescriptor {
-            label: Some("3D noise batch".into()), layout: vec![layout], shader,
-            entry_point: Some("noise_batch".into()), ..default()
+            label: Some("3D noise batch".into()),
+            layout: vec![layout],
+            shader,
+            entry_point: Some("noise_batch".into()),
+            ..default()
         }));
     }
 
@@ -124,13 +111,13 @@ fn compile_pipeline(bridge: Res<PipelineBridge>, cache: Res<PipelineCache>, mut 
         CachedPipelineState::Ok(_) => {
             state.result = Some(Ok(cache.get_compute_pipeline(pipeline).unwrap().clone()));
         }
-        CachedPipelineState::Err(ShaderCacheError::ShaderNotLoaded(_) |
-        ShaderCacheError::ShaderImportNotYetAvailable) => {}
+        CachedPipelineState::Err(
+            ShaderCacheError::ShaderNotLoaded(_) | ShaderCacheError::ShaderImportNotYetAvailable,
+        ) => {}
         CachedPipelineState::Err(e) => {
             state.result = Some(Err(e.to_string()));
         }
-        CachedPipelineState::Queued |
-        CachedPipelineState::Creating(_) => {}
+        CachedPipelineState::Queued | CachedPipelineState::Creating(_) => {}
     }
 }
 
@@ -143,12 +130,14 @@ struct Request {
 
 impl Request {
     fn cpu(self) {
-        AsyncComputeTaskPool::get().spawn(async move {
-            if !self.sender.is_closed() {
-                let values = self.settings.area3(self.seed, self.coord);
-                let _ = self.sender.send(Ok(values)).await;
-            }
-        }).detach();
+        AsyncComputeTaskPool::get()
+            .spawn(async move {
+                if !self.sender.is_closed() {
+                    let values = self.settings.area3(self.seed, self.coord);
+                    let _ = self.sender.send(Ok(values)).await;
+                }
+            })
+            .detach();
     }
 }
 
@@ -236,11 +225,16 @@ fn initialize(
                     error!("GPU noise unavailable: insufficient compute capabilities; using CPU");
                     backend.mode = Mode::Cpu;
                 } else {
-                    let shader = shaders.add(Shader::from_wesl(concat!(
-                        include_str!("voronoi.wesl"), "\n",
-                        include_str!("opensimplex2s.wesl"), "\n",
-                        include_str!("noise_batch.wesl"),
-                    ), "embedded://noise_batch.wesl"));
+                    let shader = shaders.add(Shader::from_wesl(
+                        concat!(
+                            include_str!("voronoi.wesl"),
+                            "\n",
+                            include_str!("opensimplex2s.wesl"),
+                            "\n",
+                            include_str!("noise_batch.wesl"),
+                        ),
+                        "embedded://noise_batch.wesl",
+                    ));
 
                     bridge.0.lock().expect("noise pipeline lock poisoned").shader = Some(shader);
 
@@ -297,7 +291,11 @@ impl Gpu {
             },
         ];
         words.extend(opensimplex2s::GRADIENTS_3D.iter().map(|value| value.to_bits()));
-        words.extend([settings.lacunarity.to_bits(), settings.amplitude.to_bits(), settings.bias.to_bits()]);
+        words.extend([
+            settings.lacunarity.to_bits(),
+            settings.amplitude.to_bits(),
+            settings.bias.to_bits(),
+        ]);
 
         let bytes: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
         let raw = self.device.wgpu_device();
@@ -324,8 +322,18 @@ impl Gpu {
 
         let pipeline = self.pipeline.as_ref().expect("pipeline is ready");
         let bind = raw.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("noise bindings"), layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: output.as_entire_binding() }],
+            label: Some("noise bindings"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: params.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: output.as_entire_binding(),
+                },
+            ],
         });
 
         let mut encoder = raw.create_command_encoder(&Default::default());
@@ -339,12 +347,9 @@ impl Gpu {
 
         self.queue.submit([encoder.finish()]);
         let (tx, result) = mpsc::channel();
-        buffer.slice(..).map_async(
-            wgpu::MapMode::Read,
-            move |status| {
-                let _ = tx.send(status);
-            },
-        );
+        buffer.slice(..).map_async(wgpu::MapMode::Read, move |status| {
+            let _ = tx.send(status);
+        });
 
         self.jobs.push(Job {
             request,
@@ -358,11 +363,7 @@ impl Gpu {
 
     fn poll(&mut self, queued: &mut VecDeque<Request>, bridge: &PipelineBridge) -> Result<(), String> {
         if self.pipeline.is_none() {
-            let result = bridge.0
-                .lock()
-                .expect("noise pipeline lock poisoned")
-                .result
-                .clone();
+            let result = bridge.0.lock().expect("noise pipeline lock poisoned").result.clone();
 
             match result {
                 Some(Ok(pipeline)) => {
@@ -403,9 +404,7 @@ impl Gpu {
             let job = self.jobs.swap_remove(i);
             let values = match job.buffer.slice(..).get_mapped_range() {
                 Ok(mapped) => {
-                    mapped.chunks_exact(4)
-                        .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
-                        .collect()
+                    mapped.chunks_exact(4).map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap())).collect()
                 }
                 Err(e) => {
                     queued.push_back(job.request);
@@ -419,7 +418,9 @@ impl Gpu {
 
         while self.jobs.len() < MAX_IN_FLIGHT {
             let Some(request) = queued.pop_front() else { break };
-            if request.sender.is_closed() { continue; }
+            if request.sender.is_closed() {
+                continue;
+            }
             if let Err((request, error)) = self.submit(request) {
                 queued.push_front(request);
                 return Err(error);
@@ -432,12 +433,10 @@ impl Gpu {
 
 fn poll(mut backend: ResMut<GpuBackend>, bridge: Res<PipelineBridge>) {
     let backend: &mut GpuBackend = &mut *backend;
-    let Some(gpu) = &mut backend.gpu else {
-        return
-    };
+    let Some(gpu) = &mut backend.gpu else { return };
 
     let Err(e) = gpu.poll(&mut backend.queued, &bridge) else {
-        return
+        return;
     };
 
     let mut requests: Vec<_> = backend.queued.drain(..).collect();

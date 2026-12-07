@@ -2,15 +2,8 @@ use super::{EditorTab, EditorTabViewer, ViewTarget};
 
 use std::any::TypeId;
 
-use bevy::{
-    prelude::*,
-    camera::RenderTarget,
-};
-use bevy_inspector_egui::{
-    bevy_inspector::hierarchy::SelectedEntities,
-    egui,
-
-};
+use bevy::{camera::RenderTarget, prelude::*};
+use bevy_inspector_egui::{bevy_inspector::hierarchy::SelectedEntities, egui};
 use egui_dock::{DockArea, DockState, NodeIndex, Style};
 
 #[derive(Resource)]

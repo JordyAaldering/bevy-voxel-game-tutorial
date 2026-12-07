@@ -8,7 +8,6 @@ use better_default::Default;
 use bevy::prelude::*;
 use bevy_inspector_egui::prelude::*;
 
-
 const PLAYER_WIDTH: f32 = 0.6;
 const PLAYER_WIDTH_HALF: f32 = PLAYER_WIDTH * 0.5;
 const PLAYER_HEIGHT: f32 = 1.8;
@@ -55,17 +54,19 @@ struct PhysicsConfig {
 
 impl Plugin for PhysicsPlugin {
     fn build(&self, app: &mut App) {
-        app
-            .init_resource::<PhysicsInput>()
+        app.init_resource::<PhysicsInput>()
             .init_resource::<PhysicsState>()
             .insert_resource(PhysicsConfig {
                 move_speed: self.move_speed,
                 jump_strenght: self.jump_strenght,
             })
-            .add_systems(FixedUpdate, (
-                move_spectator.run_if(super::is_gamemode_spectator),
-                move_survival.run_if(super::is_gamemode_survival),
-            ));
+            .add_systems(
+                FixedUpdate,
+                (
+                    move_spectator.run_if(super::is_gamemode_spectator),
+                    move_survival.run_if(super::is_gamemode_survival),
+                ),
+            );
     }
 }
 
@@ -117,34 +118,15 @@ fn move_survival(
     for axis in [Axis::X, Axis::Y, Axis::Z] {
         #[cfg(since19)]
         let (previous, velocity) = (player.translation, axis.get(&state.velocity));
-        move_axis(
-            &mut state,
-            &mut player.translation,
-            &world,
-            dt,
-            axis,
-        );
+        move_axis(&mut state, &mut player.translation, &world, dt, axis);
 
         #[cfg(since19)]
-        collide_with_terrain(
-            &mut state,
-            &mut player.translation,
-            &world,
-            previous,
-            velocity,
-            axis,
-        );
+        collide_with_terrain(&mut state, &mut player.translation, &world, previous, velocity, axis);
     }
 }
 
 /// Moves the player along one axis and resolves collisions with blocking voxels.
-fn move_axis(
-    state: &mut PhysicsState,
-    position: &mut Vec3,
-    world: &VoxelWorld,
-    dt: f32,
-    axis: Axis,
-) {
+fn move_axis(state: &mut PhysicsState, position: &mut Vec3, world: &VoxelWorld, dt: f32, axis: Axis) {
     let velocity = axis.get(&state.velocity);
 
     if velocity == 0.0 {
@@ -153,11 +135,7 @@ fn move_axis(
 
     axis.upd(position, |pos| pos + velocity * dt);
 
-    let min = Vec3::new(
-        position.x - PLAYER_WIDTH_HALF,
-        position.y,
-        position.z - PLAYER_WIDTH_HALF,
-    );
+    let min = Vec3::new(position.x - PLAYER_WIDTH_HALF, position.y, position.z - PLAYER_WIDTH_HALF);
     let max = Vec3::new(
         position.x + PLAYER_WIDTH_HALF - COLLISION_EPSILON,
         position.y + PLAYER_HEIGHT - COLLISION_EPSILON,
@@ -178,19 +156,19 @@ fn move_axis(
     // Negative-direction edges are intentionally unadjusted; subtracting the
     // epsilon there would move the lookup into the voxel behind the face.
     let edge = match (axis, velocity > 0.0) {
-        (Axis::X, true)  => position.x + PLAYER_WIDTH_HALF - COLLISION_EPSILON,
+        (Axis::X, true) => position.x + PLAYER_WIDTH_HALF - COLLISION_EPSILON,
         (Axis::X, false) => position.x - PLAYER_WIDTH_HALF,
-        (Axis::Y, true)  => position.y + PLAYER_HEIGHT - COLLISION_EPSILON,
+        (Axis::Y, true) => position.y + PLAYER_HEIGHT - COLLISION_EPSILON,
         (Axis::Y, false) => position.y,
-        (Axis::Z, true)  => position.z + PLAYER_WIDTH_HALF - COLLISION_EPSILON,
+        (Axis::Z, true) => position.z + PLAYER_WIDTH_HALF - COLLISION_EPSILON,
         (Axis::Z, false) => position.z - PLAYER_WIDTH_HALF,
     };
 
     let edge = edge.floor() as i32;
 
     let (x_range, y_range, z_range) = match axis {
-        Axis::X => (edge..=edge,   min_y..=max_y, min_z..=max_z),
-        Axis::Y => (min_x..=max_x, edge..=edge,   min_z..=max_z),
+        Axis::X => (edge..=edge, min_y..=max_y, min_z..=max_z),
+        Axis::Y => (min_x..=max_x, edge..=edge, min_z..=max_z),
         Axis::Z => (min_x..=max_x, min_y..=max_y, edge..=edge),
     };
 
@@ -202,14 +180,14 @@ fn move_axis(
                 }
 
                 let resolved = match (axis, velocity > 0.0) {
-                    (Axis::X, true)  => x as f32 - PLAYER_WIDTH_HALF,
+                    (Axis::X, true) => x as f32 - PLAYER_WIDTH_HALF,
                     (Axis::X, false) => x as f32 + 1.0 + PLAYER_WIDTH_HALF,
-                    (Axis::Y, true)  => y as f32 - PLAYER_HEIGHT,
+                    (Axis::Y, true) => y as f32 - PLAYER_HEIGHT,
                     (Axis::Y, false) => {
                         state.grounded = true;
                         y as f32 + 1.0
                     }
-                    (Axis::Z, true)  => z as f32 - PLAYER_WIDTH_HALF,
+                    (Axis::Z, true) => z as f32 - PLAYER_WIDTH_HALF,
                     (Axis::Z, false) => z as f32 + 1.0 + PLAYER_WIDTH_HALF,
                 };
 
@@ -271,33 +249,45 @@ fn collide_with_terrain(
     let end = axis.get(position) + edge_offset;
     let center = *position + Vec3::Y * (PLAYER_HEIGHT * 0.5);
     let samples = match axis {
-        Axis::X => [vec2(center.y, min.z), vec2(center.y, max.z), vec2(max.y, min.z), vec2(max.y, max.z)],
+        Axis::X => [
+            vec2(center.y, min.z),
+            vec2(center.y, max.z),
+            vec2(max.y, min.z),
+            vec2(max.y, max.z),
+        ],
         Axis::Y => [vec2(center.x, center.z); 4],
-        Axis::Z => [vec2(min.x, center.y), vec2(max.x, center.y), vec2(min.x, max.y), vec2(max.x, max.y)],
+        Axis::Z => [
+            vec2(min.x, center.y),
+            vec2(max.x, center.y),
+            vec2(min.x, max.y),
+            vec2(max.x, max.y),
+        ],
     };
 
     let sample_count = if axis == Axis::Y { 1 } else { samples.len() };
-    let surface = samples.into_iter().take(sample_count).filter_map(|sample| {
-        let forward = terrain_ray(world, axis, sample, start, end);
-        if let Some((point, facing)) = forward {
-            if facing < 0.0 {
-                return Some(point);
+    let surface = samples
+        .into_iter()
+        .take(sample_count)
+        .filter_map(|sample| {
+            let forward = terrain_ray(world, axis, sample, start, end);
+            if let Some((point, facing)) = forward {
+                if facing < 0.0 {
+                    return Some(point);
+                }
             }
-        }
 
-        // Horizontal movement can move the feet into a slope. Resolve that overlap
-        // toward the surface, just as when the player starts inside terrain.
-        let distance = match axis {
-            Axis::X | Axis::Z => (PLAYER_WIDTH + 1.0).ceil(),
-            Axis::Y => (PLAYER_HEIGHT + 1.0).ceil(),
-        };
-        let reverse_end = end - velocity.signum() * distance;
-        terrain_ray(world, axis, sample, end, reverse_end)
-            .filter(|(_, facing)| *facing > 0.0)
-            .map(|(point, _)| point)
-    }).min_by(|a, b| {
-        if velocity > 0.0 { a.total_cmp(b) } else { b.total_cmp(a) }
-    });
+            // Horizontal movement can move the feet into a slope. Resolve that overlap
+            // toward the surface, just as when the player starts inside terrain.
+            let distance = match axis {
+                Axis::X | Axis::Z => (PLAYER_WIDTH + 1.0).ceil(),
+                Axis::Y => (PLAYER_HEIGHT + 1.0).ceil(),
+            };
+            let reverse_end = end - velocity.signum() * distance;
+            terrain_ray(world, axis, sample, end, reverse_end)
+                .filter(|(_, facing)| *facing > 0.0)
+                .map(|(point, _)| point)
+        })
+        .min_by(|a, b| if velocity > 0.0 { a.total_cmp(b) } else { b.total_cmp(a) });
 
     if let Some(surface) = surface {
         axis.set(position, surface - edge_offset);
@@ -313,7 +303,7 @@ fn collide_with_terrain(
 /// Cells with unavailable voxel samples are skipped.
 #[cfg(since19)]
 fn terrain_ray(world: &VoxelWorld, axis: Axis, sample: Vec2, start: f32, end: f32) -> Option<(f32, f32)> {
-    use crate::{marching, CHUNK_HEIGHT, CHUNK_WIDTH};
+    use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, marching};
 
     if start == end {
         return None;
@@ -374,11 +364,9 @@ fn terrain_ray(world: &VoxelWorld, axis: Axis, sample: Vec2, start: f32, end: f3
                 return;
             }
             let point = origin + ray * distance;
-            if (0..3).any(|i| {
-                (vertices[(i + 1) % 3] - vertices[i])
-                    .cross(point - vertices[i])
-                    .dot(triangle.normal) < -1e-5
-            }) {
+            if (0..3)
+                .any(|i| (vertices[(i + 1) % 3] - vertices[i]).cross(point - vertices[i]).dot(triangle.normal) < -1e-5)
+            {
                 return;
             }
             let coordinate = axis.get(&point);

@@ -26,9 +26,11 @@ impl ViewTarget {
     }
 
     pub(super) fn try_resize(&self, scale_factor: f32) -> Option<UVec2> {
-        self.rect.map(|rect| {
-            let size = rect.size() * scale_factor;
-            UVec2::new(size.x as u32, size.y as u32)
-        }).filter(|size| size.x > 0 && size.y > 0)
+        self.rect
+            .map(|rect| {
+                let size = rect.size() * scale_factor;
+                UVec2::new(size.x as u32, size.y as u32)
+            })
+            .filter(|size| size.x > 0 && size.y > 0)
     }
 }

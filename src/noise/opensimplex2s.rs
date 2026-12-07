@@ -63,15 +63,7 @@ fn noise2_unskewed_base(seed: i32, xs: f32, ys: f32) -> f32 {
         + ((-2.0 * (1.0 + 2.0 * UNSKEW_2D) * (1.0 + 2.0 * UNSKEW_2D)) as f32 + a0);
     let dx1 = dx0 - (1.0 + 2.0 * UNSKEW_2D) as f32;
     let dy1 = dy0 - (1.0 + 2.0 * UNSKEW_2D) as f32;
-    value += (a1 * a1)
-        * (a1 * a1)
-        * grad2(
-            seed,
-            xsbp + Wrapping(PRIME_X),
-            ysbp + Wrapping(PRIME_Y),
-            dx1,
-            dy1,
-        );
+    value += (a1 * a1) * (a1 * a1) * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp + Wrapping(PRIME_Y), dx1, dy1);
 
     // Third and fourth vertices.
     // Nested conditionals were faster than compact bit logic/arithmetic.
@@ -84,21 +76,14 @@ fn noise2_unskewed_base(seed: i32, xs: f32, ys: f32) -> f32 {
             if a2 > 0.0 {
                 value += (a2 * a2)
                     * (a2 * a2)
-                    * grad2(
-                        seed,
-                        xsbp + Wrapping(PRIME_X << 1),
-                        ysbp + Wrapping(PRIME_Y),
-                        dx2,
-                        dy2,
-                    );
+                    * grad2(seed, xsbp + Wrapping(PRIME_X << 1), ysbp + Wrapping(PRIME_Y), dx2, dy2);
             }
         } else {
             let dx2 = dx0 - UNSKEW_2D as f32;
             let dy2 = dy0 - (UNSKEW_2D + 1.0) as f32;
             let a2 = RSQUARED_2D - dx2 * dx2 - dy2 * dy2;
             if a2 > 0.0 {
-                value +=
-                    (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp + Wrapping(PRIME_Y), dx2, dy2);
+                value += (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp + Wrapping(PRIME_Y), dx2, dy2);
             }
         }
 
@@ -109,21 +94,14 @@ fn noise2_unskewed_base(seed: i32, xs: f32, ys: f32) -> f32 {
             if a3 > 0.0 {
                 value += (a3 * a3)
                     * (a3 * a3)
-                    * grad2(
-                        seed,
-                        xsbp + Wrapping(PRIME_X),
-                        ysbp + Wrapping(PRIME_Y << 1),
-                        dx3,
-                        dy3,
-                    );
+                    * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp + Wrapping(PRIME_Y << 1), dx3, dy3);
             }
         } else {
             let dx3 = dx0 - (UNSKEW_2D + 1.0) as f32;
             let dy3 = dy0 - UNSKEW_2D as f32;
             let a3 = RSQUARED_2D - dx3 * dx3 - dy3 * dy3;
             if a3 > 0.0 {
-                value +=
-                    (a3 * a3) * (a3 * a3) * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp, dx3, dy3);
+                value += (a3 * a3) * (a3 * a3) * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp, dx3, dy3);
             }
         }
     } else {
@@ -132,16 +110,14 @@ fn noise2_unskewed_base(seed: i32, xs: f32, ys: f32) -> f32 {
             let dy2 = dy0 + UNSKEW_2D as f32;
             let a2 = RSQUARED_2D - dx2 * dx2 - dy2 * dy2;
             if a2 > 0.0 {
-                value +=
-                    (a2 * a2) * (a2 * a2) * grad2(seed, xsbp - Wrapping(PRIME_X), ysbp, dx2, dy2);
+                value += (a2 * a2) * (a2 * a2) * grad2(seed, xsbp - Wrapping(PRIME_X), ysbp, dx2, dy2);
             }
         } else {
             let dx2 = dx0 - (UNSKEW_2D + 1.0) as f32;
             let dy2 = dy0 - UNSKEW_2D as f32;
             let a2 = RSQUARED_2D - dx2 * dx2 - dy2 * dy2;
             if a2 > 0.0 {
-                value +=
-                    (a2 * a2) * (a2 * a2) * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp, dx2, dy2);
+                value += (a2 * a2) * (a2 * a2) * grad2(seed, xsbp + Wrapping(PRIME_X), ysbp, dx2, dy2);
             }
         }
 
@@ -150,16 +126,14 @@ fn noise2_unskewed_base(seed: i32, xs: f32, ys: f32) -> f32 {
             let dy2 = dy0 + (UNSKEW_2D + 1.0) as f32;
             let a2 = RSQUARED_2D - dx2 * dx2 - dy2 * dy2;
             if a2 > 0.0 {
-                value +=
-                    (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp - Wrapping(PRIME_Y), dx2, dy2);
+                value += (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp - Wrapping(PRIME_Y), dx2, dy2);
             }
         } else {
             let dx2 = dx0 - UNSKEW_2D as f32;
             let dy2 = dy0 - (UNSKEW_2D + 1.0) as f32;
             let a2 = RSQUARED_2D - dx2 * dx2 - dy2 * dy2;
             if a2 > 0.0 {
-                value +=
-                    (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp + Wrapping(PRIME_Y), dx2, dy2);
+                value += (a2 * a2) * (a2 * a2) * grad2(seed, xsbp, ysbp + Wrapping(PRIME_Y), dx2, dy2);
             }
         }
     }
@@ -239,15 +213,7 @@ fn noise3_unrotated_base(seed: i32, xr: f32, yr: f32, zr: f32) -> f32 {
     let a1 = RSQUARED_3D - x1 * x1 - y1 * y1 - z1 * z1;
     value += (a1 * a1)
         * (a1 * a1)
-        * grad3(
-            seed2,
-            xrbp + Wrapping(PRIME_X),
-            yrbp + Wrapping(PRIME_Y),
-            zrbp + Wrapping(PRIME_Z),
-            x1,
-            y1,
-            z1,
-        );
+        * grad3(seed2, xrbp + Wrapping(PRIME_X), yrbp + Wrapping(PRIME_Y), zrbp + Wrapping(PRIME_Z), x1, y1, z1);
 
     // Shortcuts for building the remaining falloffs.
     // Derived by subtracting the polynomials with the offsets plugged in.
@@ -515,13 +481,10 @@ fn grad3(
 
 fn fast_floor(x: f32) -> i32 {
     let xi = x as i32;
-    if x < xi as f32 {
-        xi - 1
-    } else {
-        xi
-    }
+    if x < xi as f32 { xi - 1 } else { xi }
 }
 
+#[rustfmt::skip]
 const GRAD2_SRC: &[f32] = &[
      0.382683432365090,  0.923879532511287,
      0.923879532511287,  0.382683432365090,
@@ -550,6 +513,7 @@ const GRAD2_SRC: &[f32] = &[
     -0.130526192220052,  0.991444861373810,
 ];
 
+#[rustfmt::skip]
 const GRAD3_SRC: &[f32] = &[
      2.22474487139,       2.22474487139,      -1.0,                 0.0,
      2.22474487139,       2.22474487139,       1.0,                 0.0,

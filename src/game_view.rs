@@ -1,10 +1,7 @@
 use crate::PlayerCamera;
 
 use better_default::Default;
-use bevy::{
-    prelude::*,
-    window::PrimaryWindow,
-};
+use bevy::{prelude::*, window::PrimaryWindow};
 
 #[derive(Default, Resource)]
 pub struct GameViewport {
@@ -44,7 +41,10 @@ impl GameViewport {
     pub fn map_position(&self, position: Vec2, viewport_size: Vec2) -> Option<Vec2> {
         match self.mode {
             GameViewportMode::Window => Some(position),
-            GameViewportMode::Embedded { active: true, rect: Some(rect) } => {
+            GameViewportMode::Embedded {
+                active: true,
+                rect: Some(rect),
+            } => {
                 let size = rect.size();
                 if !rect.contains(position) || size.x <= 0.0 || size.y <= 0.0 {
                     return None;
@@ -66,8 +66,7 @@ impl GameCursor {
     ) {
         cursor.position = window.cursor_position().and_then(|position| {
             if viewport.is_embedded() {
-                camera.logical_viewport_size()
-                    .and_then(|size| viewport.map_position(position, size))
+                camera.logical_viewport_size().and_then(|size| viewport.map_position(position, size))
             } else {
                 viewport.map_position(position, Vec2::ZERO)
             }

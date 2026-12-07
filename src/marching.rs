@@ -72,9 +72,7 @@ pub fn triangles(corners: [(Vec3, bool); 8], mut visit: impl FnMut(Triangle)) {
     };
 
     for (face, edges) in FACES {
-        let crossings: Vec<_> = (0..4)
-            .filter(|&i| solid[face[i]] != solid[face[(i + 1) % 4]])
-            .collect();
+        let crossings: Vec<_> = (0..4).filter(|&i| solid[face[i]] != solid[face[(i + 1) % 4]]).collect();
 
         match crossings.as_slice() {
             [] => {}
@@ -119,19 +117,14 @@ pub fn triangles(corners: [(Vec3, bool); 8], mut visit: impl FnMut(Triangle)) {
 
         for [a, b, c] in triangulate_contour(&contour, corners[0].0, corners[6].0) {
             let mut vertices = [contour[a], contour[b], contour[c]];
-            let mut normal = (vertices[1] - vertices[0])
-                .cross(vertices[2] - vertices[0])
-                .normalize_or_zero();
+            let mut normal = (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]).normalize_or_zero();
             assert_ne!(normal, Vec3::ZERO, "Degenerate marching-cube triangle");
 
             let centroid = (vertices[0] + vertices[1] + vertices[2]) / 3.0;
             let solid_corner = (0..8)
                 .filter(|&corner| solid[corner])
                 .min_by(|&a, &b| {
-                    corners[a]
-                        .0
-                        .distance_squared(centroid)
-                        .total_cmp(&corners[b].0.distance_squared(centroid))
+                    corners[a].0.distance_squared(centroid).total_cmp(&corners[b].0.distance_squared(centroid))
                 })
                 .expect("A surface has a solid corner");
 
@@ -184,8 +177,7 @@ fn triangulate_contour(contour: &[Vec3], min: Vec3, max: Vec3) -> Vec<[usize; 3]
         }
         // An internal edge on a cube face would change the shared face contour.
         !(0..3).any(|axis| {
-            contour[a][axis] == contour[b][axis]
-                && (contour[a][axis] == min[axis] || contour[a][axis] == max[axis])
+            contour[a][axis] == contour[b][axis] && (contour[a][axis] == min[axis] || contour[a][axis] == max[axis])
         })
     }
 
@@ -201,22 +193,13 @@ fn triangulate_contour(contour: &[Vec3], min: Vec3, max: Vec3) -> Vec<[usize; 3]
         let Some((a, b)) = pending.pop() else {
             let normals: Vec<_> = triangles
                 .iter()
-                .map(|&[a, b, c]| {
-                    (contour[b] - contour[a])
-                        .cross(contour[c] - contour[a])
-                        .normalize()
-                })
+                .map(|&[a, b, c]| (contour[b] - contour[a]).cross(contour[c] - contour[a]).normalize())
                 .collect();
             let mut coplanar = 0;
             let mut bending = 0.0;
             for i in 0..triangles.len() {
                 for j in 0..i {
-                    if triangles[i]
-                        .iter()
-                        .filter(|vertex| triangles[j].contains(vertex))
-                        .count()
-                        != 2
-                    {
+                    if triangles[i].iter().filter(|vertex| triangles[j].contains(vertex)).count() != 2 {
                         continue;
                     }
                     let dot = normals[i].dot(normals[j]).clamp(-1.0, 1.0);
@@ -225,13 +208,9 @@ fn triangulate_contour(contour: &[Vec3], min: Vec3, max: Vec3) -> Vec<[usize; 3]
                 }
             }
             // Favor larger flat patches, then the least bending between the remaining faces.
-            if best
-                .as_ref()
-                .is_none_or(|(best_coplanar, best_bending, _)| {
-                    coplanar > *best_coplanar
-                        || (coplanar == *best_coplanar && bending < *best_bending - 1e-6)
-                })
-            {
+            if best.as_ref().is_none_or(|(best_coplanar, best_bending, _)| {
+                coplanar > *best_coplanar || (coplanar == *best_coplanar && bending < *best_bending - 1e-6)
+            }) {
                 *best = Some((coplanar, bending, triangles.clone()));
             }
             return;
@@ -241,10 +220,7 @@ fn triangulate_contour(contour: &[Vec3], min: Vec3, max: Vec3) -> Vec<[usize; 3]
             for middle in a + 1..b {
                 if !allowed_edge(contour, min, max, a, middle)
                     || !allowed_edge(contour, min, max, middle, b)
-                    || (contour[middle] - contour[a])
-                        .cross(contour[b] - contour[a])
-                        .length_squared()
-                        < 1e-10
+                    || (contour[middle] - contour[a]).cross(contour[b] - contour[a]).length_squared() < 1e-10
                 {
                     continue;
                 }
@@ -266,16 +242,8 @@ fn triangulate_contour(contour: &[Vec3], min: Vec3, max: Vec3) -> Vec<[usize; 3]
         return vec![[0, 1, 2]];
     }
     let mut best = None;
-    search(
-        contour,
-        min,
-        max,
-        &mut vec![(0, contour.len() - 1)],
-        &mut Vec::new(),
-        &mut best,
-    );
-    best.expect("Marching-cube contour has no valid triangulation")
-        .2
+    search(contour, min, max, &mut vec![(0, contour.len() - 1)], &mut Vec::new(), &mut best);
+    best.expect("Marching-cube contour has no valid triangulation").2
 }
 
 #[cfg(test)]
@@ -284,9 +252,7 @@ mod tests {
 
     #[test]
     fn face_diagonal_follows_configured_connectivity() {
-        let corners = OFFSETS.map(|(x, y, z)| {
-            (vec3(x as f32, y as f32, z as f32), y == 0 && x == z)
-        });
+        let corners = OFFSETS.map(|(x, y, z)| (vec3(x as f32, y as f32, z as f32), y == 0 && x == z));
         let mut edges = Vec::new();
         triangles(corners, |triangle| {
             for i in 0..3 {

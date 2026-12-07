@@ -7,8 +7,7 @@ use bevy_inspector_egui::{
     bevy_inspector::{
         self,
         hierarchy::{SelectedEntities, hierarchy_ui},
-        ui_for_entities_shared_components,
-        ui_for_entity_with_children,
+        ui_for_entities_shared_components, ui_for_entity_with_children,
     },
     egui,
 };
@@ -39,11 +38,11 @@ impl egui_dock::TabViewer for EditorTabViewer<'_> {
 
     fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
         match tab {
-            EditorTab::GameView   => "Game".into(),
+            EditorTab::GameView => "Game".into(),
             EditorTab::EditorView => "Editor".into(),
-            EditorTab::Hierarchy  => "Hierarchy".into(),
-            EditorTab::Resources  => "Resources".into(),
-            EditorTab::Inspector  => "Inspector".into(),
+            EditorTab::Hierarchy => "Hierarchy".into(),
+            EditorTab::Resources => "Resources".into(),
+            EditorTab::Inspector => "Inspector".into(),
         }
     }
 
@@ -57,39 +56,22 @@ impl egui_dock::TabViewer for EditorTabViewer<'_> {
                 }
             }
             EditorTab::Resources => {
-                let registry = self
-                    .world
-                    .resource::<AppTypeRegistry>()
-                    .0
-                    .clone();
+                let registry = self.world.resource::<AppTypeRegistry>().0.clone();
                 let registry = registry.read();
 
                 let mut resources: Vec<_> = registry
                     .iter()
-                    .filter(|registration| {
-                        registration.data::<ReflectResource>().is_some()
-                    })
+                    .filter(|registration| registration.data::<ReflectResource>().is_some())
                     .map(|registration| {
-                        (
-                            registration
-                                .type_info()
-                                .type_path_table()
-                                .short_path()
-                                .to_owned(),
-                            registration.type_id(),
-                        )
+                        (registration.type_info().type_path_table().short_path().to_owned(), registration.type_id())
                     })
                     .collect();
 
                 resources.sort_by(|a, b| a.0.cmp(&b.0));
 
                 for (name, type_id) in resources {
-                    let selected = self
-                        .selected_resource
-                        .as_ref()
-                        .is_some_and(|(selected_id, _)| {
-                            *selected_id == type_id
-                        });
+                    let selected =
+                        self.selected_resource.as_ref().is_some_and(|(selected_id, _)| *selected_id == type_id);
 
                     if ui.selectable_label(selected, &name).clicked() {
                         *self.selected_resource = Some((type_id, name));
@@ -98,12 +80,12 @@ impl egui_dock::TabViewer for EditorTabViewer<'_> {
                 }
             }
             EditorTab::Inspector => {
-                let Some((type_id, name)) =
-                    self.selected_resource.as_ref()
-                else {
+                let Some((type_id, name)) = self.selected_resource.as_ref() else {
                     match self.selected_entities.as_slice() {
                         &[entity] => ui_for_entity_with_children(self.world, entity, ui),
-                        &[] => { ui.label("Select an entity or resource to inspect."); }
+                        &[] => {
+                            ui.label("Select an entity or resource to inspect.");
+                        }
                         entities => ui_for_entities_shared_components(self.world, entities, ui),
                     }
                     return;
@@ -111,20 +93,10 @@ impl egui_dock::TabViewer for EditorTabViewer<'_> {
 
                 ui.heading(name);
 
-                let registry = self
-                    .world
-                    .resource::<AppTypeRegistry>()
-                    .0
-                    .clone();
+                let registry = self.world.resource::<AppTypeRegistry>().0.clone();
                 let registry = registry.read();
 
-                bevy_inspector::by_type_id::ui_for_resource(
-                    self.world,
-                    *type_id,
-                    ui,
-                    name,
-                    &registry,
-                );
+                bevy_inspector::by_type_id::ui_for_resource(self.world, *type_id, ui, name, &registry);
             }
         }
     }

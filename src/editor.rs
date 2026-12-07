@@ -11,14 +11,18 @@ use view_target::ViewTarget;
 use crate::{GameViewport, PlayerCamera};
 
 use bevy::{
-    prelude::*,
     camera_controller::pan_orbit_camera::{DefaultPanOrbitCameraPlugins, SyncCameraPosition},
     image::Image,
-    render::{render_resource::{Extent3d, TextureFormat}},
+    prelude::*,
+    render::render_resource::{Extent3d, TextureFormat},
     window::PrimaryWindow,
 };
 use bevy_inspector_egui::{
-    bevy_egui::{EguiContext, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle, EguiUserTextures, PrimaryEguiContext}, egui,
+    bevy_egui::{
+        EguiContext, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle, EguiUserTextures,
+        PrimaryEguiContext,
+    },
+    egui,
 };
 
 pub struct EditorPlugin;
@@ -29,27 +33,14 @@ struct EditorCamera;
 impl Plugin for EditorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EditorState>()
-            .add_plugins((
-                EguiPlugin::default(),
-                MeshPickingPlugin,
-                DefaultPanOrbitCameraPlugins,
-            ))
+            .add_plugins((EguiPlugin::default(), MeshPickingPlugin, DefaultPanOrbitCameraPlugins))
             .add_systems(PreStartup, configure_egui)
             .add_systems(PreStartup, setup_view_targets)
             .add_systems(Startup, spawn_editor_camera)
             .add_systems(PostStartup, configure_game_camera)
-            .add_systems(EguiPrimaryContextPass, (
-                show_editor,
-                update_game_viewport.after(show_editor)
-            ))
-            .add_systems(Update, (
-                editor_camera_input
-                    .run_if(is_editor_view_visible)
-                    .before(SyncCameraPosition),
-            ))
-            .add_systems(PostUpdate, (
-                update_view_targets.after(show_editor),
-            ));
+            .add_systems(EguiPrimaryContextPass, (show_editor, update_game_viewport.after(show_editor)))
+            .add_systems(Update, (editor_camera_input.run_if(is_editor_view_visible).before(SyncCameraPosition),))
+            .add_systems(PostUpdate, (update_view_targets.after(show_editor),));
     }
 }
 
@@ -59,9 +50,7 @@ fn configure_egui(mut egui_settings: ResMut<EguiGlobalSettings>) {
 }
 
 fn show_editor(world: &mut World) {
-    let Ok(mut egui_context) = world
-        .query_filtered::<&mut EguiContext, With<PrimaryEguiContext>>()
-        .single_mut(world)
+    let Ok(mut egui_context) = world.query_filtered::<&mut EguiContext, With<PrimaryEguiContext>>().single_mut(world)
     else {
         return;
     };
@@ -71,16 +60,12 @@ fn show_editor(world: &mut World) {
     let mut ui = egui::Ui::new(
         ctx.clone(),
         "editor_viewport".into(),
-        egui::UiBuilder::new()
-            .layer_id(egui::LayerId::background())
-            .max_rect(ctx.viewport_rect()),
+        egui::UiBuilder::new().layer_id(egui::LayerId::background()).max_rect(ctx.viewport_rect()),
     );
 
-    world.resource_scope::<EditorState, _>(
-        |world, mut editor_state| {
-            editor_state.ui(&mut ui, world);
-        },
-    );
+    world.resource_scope::<EditorState, _>(|world, mut editor_state| {
+        editor_state.ui(&mut ui, world);
+    });
 }
 
 fn is_editor_view_visible(editor_state: Res<EditorState>) -> bool {
@@ -94,16 +79,11 @@ fn configure_game_camera(
     **target = editor_state.game_camera_target();
 }
 
-fn update_game_viewport(
-    editor_state: Res<EditorState>,
-    mut game_viewport: ResMut<GameViewport>,
-) {
-    let rect = editor_state.get_game_view().rect.map(|rect| {
-        Rect::from_corners(
-            vec2(rect.min.x, rect.min.y),
-            vec2(rect.max.x, rect.max.y),
-        )
-    });
+fn update_game_viewport(editor_state: Res<EditorState>, mut game_viewport: ResMut<GameViewport>) {
+    let rect = editor_state
+        .get_game_view()
+        .rect
+        .map(|rect| Rect::from_corners(vec2(rect.min.x, rect.min.y), vec2(rect.max.x, rect.max.y)));
     game_viewport.set_embedded(editor_state.is_game_view_active(), rect);
 }
 
@@ -117,14 +97,13 @@ fn setup_view_targets(
 }
 
 fn create_view_target(images: &mut Assets<Image>, egui_textures: &mut EguiUserTextures) -> ViewTarget {
-    let image = images.add(Image::new_target_texture(
-        1280,
-        720,
-        TextureFormat::Bgra8UnormSrgb,
-        None,
-    ));
+    let image = images.add(Image::new_target_texture(1280, 720, TextureFormat::Bgra8UnormSrgb, None));
     let texture = egui_textures.add_image(EguiTextureHandle::Strong(image.clone()));
-    ViewTarget { image, texture, rect: None }
+    ViewTarget {
+        image,
+        texture,
+        rect: None,
+    }
 }
 
 /// Resizes each camera's image to match its tab, and disables cameras whose tab is hidden
@@ -140,12 +119,7 @@ fn update_view_targets(
     update_view_target(editor_state.get_editor_view(), scale_factor, &mut images, &mut editor_camera);
 }
 
-fn update_view_target(
-    view: &ViewTarget,
-    scale_factor: f32,
-    images: &mut Assets<Image>,
-    camera: &mut Camera,
-) {
+fn update_view_target(view: &ViewTarget, scale_factor: f32, images: &mut Assets<Image>, camera: &mut Camera) {
     let Some(size) = view.try_resize(scale_factor) else {
         camera.is_active = false;
         return;

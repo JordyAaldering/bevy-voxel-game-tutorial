@@ -3,8 +3,7 @@ use crate::CHUNK_WIDTH;
 use bevy::math::{CompassOctant, CompassQuadrant, Vec3, vec3};
 
 /// Coordinate of a chunk in the world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[derive(wincode::SchemaWrite, wincode::SchemaRead)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, wincode::SchemaWrite, wincode::SchemaRead)]
 pub struct ChunkCoord {
     pub x: i32,
     pub z: i32,
@@ -40,9 +39,9 @@ impl std::ops::Add<CompassQuadrant> for ChunkCoord {
     fn add(self, rhs: CompassQuadrant) -> Self::Output {
         match rhs {
             CompassQuadrant::North => Self::new(self.x + 0, self.z + 1),
-            CompassQuadrant::East  => Self::new(self.x + 1, self.z + 0),
+            CompassQuadrant::East => Self::new(self.x + 1, self.z + 0),
             CompassQuadrant::South => Self::new(self.x + 0, self.z - 1),
-            CompassQuadrant::West  => Self::new(self.x - 1, self.z + 0),
+            CompassQuadrant::West => Self::new(self.x - 1, self.z + 0),
         }
     }
 }
@@ -52,13 +51,13 @@ impl std::ops::Add<CompassOctant> for ChunkCoord {
 
     fn add(self, rhs: CompassOctant) -> Self::Output {
         match rhs {
-            CompassOctant::North     => Self::new(self.x + 0, self.z + 1),
+            CompassOctant::North => Self::new(self.x + 0, self.z + 1),
             CompassOctant::NorthEast => Self::new(self.x + 1, self.z + 1),
-            CompassOctant::East      => Self::new(self.x + 1, self.z + 0),
+            CompassOctant::East => Self::new(self.x + 1, self.z + 0),
             CompassOctant::SouthEast => Self::new(self.x + 1, self.z - 1),
-            CompassOctant::South     => Self::new(self.x + 0, self.z - 1),
+            CompassOctant::South => Self::new(self.x + 0, self.z - 1),
             CompassOctant::SouthWest => Self::new(self.x - 1, self.z - 1),
-            CompassOctant::West      => Self::new(self.x - 1, self.z + 0),
+            CompassOctant::West => Self::new(self.x - 1, self.z + 0),
             CompassOctant::NorthWest => Self::new(self.x - 1, self.z + 1),
         }
     }

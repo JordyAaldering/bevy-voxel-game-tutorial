@@ -4,8 +4,8 @@ mod chunk_neighbors;
 mod coords;
 mod debug_gizmos;
 mod editor;
-mod gamemode;
 mod game_view;
+mod gamemode;
 mod inventory;
 mod light;
 mod marching;
@@ -25,38 +25,19 @@ mod voxel_atlas;
 mod voxel_world;
 
 use crate::{
-    biome::*,
-    chunk::*,
-    chunk_neighbors::*,
-    coords::*,
-    debug_gizmos::*,
-    editor::*,
-    game_view::*,
-    gamemode::*,
-    inventory::*,
-    light::*,
-    mesh_structure::*,
-    meshdata::*,
-    noise::*,
-    ore::*,
-    physics::*,
-    player::*,
-    raycast::*,
-    screenshot::*,
-    settings::*,
-    sky::*,
-    structure::*,
-    telemetry::*,
-    voxel::*,
-    voxel_atlas::*,
-    voxel_world::*,
+    biome::*, chunk::*, chunk_neighbors::*, coords::*, debug_gizmos::*, editor::*, game_view::*, gamemode::*,
+    inventory::*, light::*, mesh_structure::*, meshdata::*, noise::*, ore::*, physics::*, player::*, raycast::*,
+    screenshot::*, settings::*, sky::*, structure::*, telemetry::*, voxel::*, voxel_atlas::*, voxel_world::*,
 };
 
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use bevy::{
-    prelude::*,
     app::OnAppExitSystems,
+    prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
@@ -103,14 +84,22 @@ mod voxel {
     ///
     /// An occupied voxel is part of a mesh structure, such as a tree. It is invisible,
     /// but solid, and its payload points to the origin of that structure.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        wincode::SchemaWrite,
+        wincode::SchemaRead,
+        serde::Serialize,
+        serde::Deserialize,
+    )]
     #[repr(transparent)]
     pub struct VoxelType(u16);
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
     #[serde(rename_all = "lowercase")]
     pub enum VoxelTypeItem {
         Air,
@@ -130,9 +119,18 @@ mod voxel {
         }
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        wincode::SchemaWrite,
+        wincode::SchemaRead,
+        serde::Serialize,
+        serde::Deserialize,
+    )]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
     pub enum BlockType {
@@ -183,9 +181,18 @@ mod voxel {
         }
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        wincode::SchemaWrite,
+        wincode::SchemaRead,
+        serde::Serialize,
+        serde::Deserialize,
+    )]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
     pub enum TerrainType {
@@ -369,9 +376,7 @@ impl WorldSave {
 
     fn load() -> Option<Self> {
         let bytes = fs::read(Self::path()).ok()?;
-        wincode::deserialize(&bytes)
-            .inspect_err(|e| error!("Failed to decode world.bin: {e}"))
-            .ok()
+        wincode::deserialize(&bytes).inspect_err(|e| error!("Failed to decode world.bin: {e}")).ok()
     }
 }
 
@@ -388,8 +393,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 fn main() -> AppExit {
     App::new()
         .add_plugins((
-            DefaultPlugins
-                .set(ImagePlugin::default_nearest()),
+            DefaultPlugins.set(ImagePlugin::default_nearest()),
             EditorPlugin,
             TelemetryPlugin,
             ScreenshotPlugin::default(),
@@ -407,9 +411,7 @@ fn main() -> AppExit {
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
-        .add_systems(Last, (
-            save_on_exit.in_set(OnAppExitSystems),
-        ))
+        .add_systems(Last, (save_on_exit.in_set(OnAppExitSystems),))
         .run()
 }
 
@@ -422,9 +424,7 @@ fn game_view_captured(
     inventory: Res<CreativeInventoryState>,
     cursor: Single<&CursorOptions, With<PrimaryWindow>>,
 ) -> bool {
-    game_viewport.is_active()
-        && cursor.grab_mode == CursorGrabMode::Locked
-        && !inventory.open
+    game_viewport.is_active() && cursor.grab_mode == CursorGrabMode::Locked && !inventory.open
 }
 
 fn save_on_exit(
@@ -443,5 +443,6 @@ fn save_on_exit(
         player_position: player.translation.to_array(),
         player_rotation: player.rotation.to_array(),
         camera_rotation: camera.rotation.to_array(),
-    }.save();
+    }
+    .save();
 }

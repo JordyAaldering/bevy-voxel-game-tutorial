@@ -12,7 +12,7 @@ pub struct VoxelHit {
 }
 
 pub fn find_voxel(
-    is_solid: impl Fn (WorldCoord) -> bool,
+    is_solid: impl Fn(WorldCoord) -> bool,
     origin: Vec3,
     look: Dir3,
     max_distance: f32,
@@ -56,11 +56,7 @@ pub fn find_voxel(
             let distance = max_x;
             max_x += delta_x;
 
-            let direction = if step_x > 0 {
-                Direction::Left
-            } else {
-                Direction::Right
-            };
+            let direction = if step_x > 0 { Direction::Left } else { Direction::Right };
 
             (distance, direction)
         } else if max_y <= max_z {
@@ -69,11 +65,7 @@ pub fn find_voxel(
             let distance = max_y;
             max_y += delta_y;
 
-            let direction = if step_y > 0 {
-                Direction::Bottom
-            } else {
-                Direction::Top
-            };
+            let direction = if step_y > 0 { Direction::Bottom } else { Direction::Top };
 
             (distance, direction)
         } else {
@@ -82,11 +74,7 @@ pub fn find_voxel(
             let distance = max_z;
             max_z += delta_z;
 
-            let direction = if step_z > 0 {
-                Direction::Back
-            } else {
-                Direction::Front
-            };
+            let direction = if step_z > 0 { Direction::Back } else { Direction::Front };
 
             (distance, direction)
         };
@@ -97,10 +85,7 @@ pub fn find_voxel(
 
         let coord = WorldCoord::new(x, y, z);
         if is_solid(coord) {
-            return Some(VoxelHit {
-                coord,
-                direction: face,
-            });
+            return Some(VoxelHit { coord, direction: face });
         }
     }
 }

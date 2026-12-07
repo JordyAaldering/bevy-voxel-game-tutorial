@@ -1,12 +1,11 @@
-use super::{Direction, ChunkCoord, VoxelCoord};
+use super::{ChunkCoord, Direction, VoxelCoord};
 
 use crate::{CHUNK_HEIGHT, CHUNK_WIDTH};
 
 use bevy::math::{Vec3, vec3};
 
 /// Coordinate of a voxel in global world space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(from = "[i32; 3]", into = "[i32; 3]")]
 #[cfg_attr(since22, derive(wincode::SchemaWrite, wincode::SchemaRead))]
 pub struct WorldCoord {
@@ -25,7 +24,11 @@ impl WorldCoord {
     pub const fn from(chunk: ChunkCoord, voxel: VoxelCoord) -> Self {
         let x = chunk.x * CHUNK_WIDTH as i32 + voxel.x as i32;
         let z = chunk.z * CHUNK_WIDTH as i32 + voxel.z as i32;
-        Self { x, y: voxel.y as i32, z }
+        Self {
+            x,
+            y: voxel.y as i32,
+            z,
+        }
     }
 
     pub const fn in_bounds(self) -> bool {
@@ -100,12 +103,12 @@ impl std::ops::Add<Direction> for WorldCoord {
     fn add(self, rhs: Direction) -> Self::Output {
         // We deliberately use `wrapping_sub` to make the value wrap around to an out of bounds value.
         match rhs {
-            Direction::Right  => Self { x: self.x + 1, ..self },
-            Direction::Left   => Self { x: self.x - 1, ..self },
-            Direction::Top    => Self { y: self.y + 1, ..self },
+            Direction::Right => Self { x: self.x + 1, ..self },
+            Direction::Left => Self { x: self.x - 1, ..self },
+            Direction::Top => Self { y: self.y + 1, ..self },
             Direction::Bottom => Self { y: self.y - 1, ..self },
-            Direction::Front  => Self { z: self.z + 1, ..self },
-            Direction::Back   => Self { z: self.z - 1, ..self },
+            Direction::Front => Self { z: self.z + 1, ..self },
+            Direction::Back => Self { z: self.z - 1, ..self },
         }
     }
 }

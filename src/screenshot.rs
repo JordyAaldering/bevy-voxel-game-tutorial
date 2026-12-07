@@ -39,20 +39,21 @@ enum GifRecordingState {
 impl Plugin for ScreenshotPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ScreenshotConfig {
-                out_dir: self.out_dir.clone(),
-                gif_fps: self.gif_fps,
-            })
-            .init_state::<GifRecordingState>()
-            .add_systems(Update, (
+            out_dir: self.out_dir.clone(),
+            gif_fps: self.gif_fps,
+        })
+        .init_state::<GifRecordingState>()
+        .add_systems(
+            Update,
+            (
                 take_screenshot,
                 start_gif_recording,
                 capture_gif_frame
                     .run_if(on_timer(Duration::from_secs_f32(1.0 / self.gif_fps)))
                     .run_if(in_state(GifRecordingState::Recording)),
-            ))
-            .add_systems(OnExit(GifRecordingState::Recording),
-                process_gif,
-            );
+            ),
+        )
+        .add_systems(OnExit(GifRecordingState::Recording), process_gif);
     }
 }
 
@@ -66,15 +67,12 @@ fn take_screenshot(
         return Ok(());
     }
 
-    fs::create_dir_all(&config.out_dir)
-        .context(format!("Failed to create {}", config.out_dir.display()))?;
+    fs::create_dir_all(&config.out_dir).context(format!("Failed to create {}", config.out_dir.display()))?;
 
     let secs = get_system_seconds();
     let path = config.out_dir.join(format!("screenshot_{secs}.png"));
 
-    commands
-        .spawn(Screenshot::primary_window())
-        .observe(save_to_disk(path));
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
 
     Ok(())
 }
@@ -93,13 +91,11 @@ fn start_gif_recording(
     next_state.set(match state.get() {
         GifRecordingState::Available => {
             let tmp_dir = config.out_dir.join("tmp");
-            fs::create_dir_all(&tmp_dir)
-                .context(format!("Failed to create {}", tmp_dir.display()))?;
+            fs::create_dir_all(&tmp_dir).context(format!("Failed to create {}", tmp_dir.display()))?;
             GifRecordingState::Recording
-        },
+        }
         GifRecordingState::Recording => {
-            fs::create_dir_all(&config.out_dir)
-                .context(format!("Failed to create {}", config.out_dir.display()))?;
+            fs::create_dir_all(&config.out_dir).context(format!("Failed to create {}", config.out_dir.display()))?;
             GifRecordingState::Processing
         }
         GifRecordingState::Processing => GifRecordingState::Processing,
@@ -117,9 +113,7 @@ fn capture_gif_frame(
     let tmp_dir = config.out_dir.join("tmp");
     let path = tmp_dir.join(format!("frame_{:06}.png", *counter));
 
-    commands
-        .spawn(Screenshot::primary_window())
-        .observe(save_to_disk(path));
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
 
     *counter += 1;
     Ok(())
@@ -139,8 +133,7 @@ fn process_gif(
 
     frames.sort();
 
-    let first = frames.first()
-        .context(format!("No frames found in {}", tmp_dir.display()))?;
+    let first = frames.first().context(format!("No frames found in {}", tmp_dir.display()))?;
     let mut first_image = image::open(first)?.to_rgba8();
 
     let width = u16::try_from(first_image.width())?;
@@ -149,8 +142,7 @@ fn process_gif(
 
     // A global palette works best when the first frame is representative of the recording.
     let mut first_frame = Frame::from_rgba_speed(width, height, first_image.as_mut(), 10);
-    let palette = first_frame.palette.take()
-        .context("Failed to generate GIF palette")?;
+    let palette = first_frame.palette.take().context("Failed to generate GIF palette")?;
     first_frame.delay = delay;
 
     let secs = get_system_seconds();
@@ -165,25 +157,16 @@ fn process_gif(
         let image = image::open(&path)?.to_rgba8();
 
         if image.dimensions() != (width as u32, height as u32) {
-            return Err(BevyError::error(format!(
-                "Frame {} has unexpected dimensions",
-                path.display()
-            )));
+            return Err(BevyError::error(format!("Frame {} has unexpected dimensions", path.display())));
         }
 
-        let mut frame = Frame::from_indexed_pixels(
-            width,
-            height,
-            quantize_to_palette(&image, &palette),
-            None,
-        );
+        let mut frame = Frame::from_indexed_pixels(width, height, quantize_to_palette(&image, &palette), None);
         frame.delay = delay;
         encoder.write_frame(&frame)?;
     }
 
     // Remove the temporary directory
-    fs::remove_dir_all(&tmp_dir)
-        .context(format!("Failed to remove {}", tmp_dir.display()))?;
+    fs::remove_dir_all(&tmp_dir).context(format!("Failed to remove {}", tmp_dir.display()))?;
 
     next_state.set(GifRecordingState::Available);
     Ok(())
@@ -191,11 +174,13 @@ fn process_gif(
 
 fn quantize_to_palette(image: &image::RgbaImage, palette: &[u8]) -> Vec<u8> {
     let mut cache = HashMap::new();
-    image.pixels()
+    image
+        .pixels()
         .map(|pixel| {
             let color = [pixel[0], pixel[1], pixel[2]];
             *cache.entry(color).or_insert_with(|| {
-                palette.chunks_exact(3)
+                palette
+                    .chunks_exact(3)
                     .enumerate()
                     .min_by_key(|(_, entry)| {
                         let r = i32::from(color[0]) - i32::from(entry[0]);
@@ -210,7 +195,5 @@ fn quantize_to_palette(image: &image::RgbaImage, palette: &[u8]) -> Vec<u8> {
 }
 
 fn get_system_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }

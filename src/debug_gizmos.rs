@@ -3,8 +3,8 @@ use crate::*;
 
 use better_default::Default;
 use bevy::{
-    prelude::*,
     pbr::wireframe::{WireframeConfig, WireframePlugin},
+    prelude::*,
 };
 #[allow(unused_imports)]
 use bevy_inspector_egui::prelude::*;
@@ -39,13 +39,10 @@ struct DebugGizmos {
 
 impl Plugin for DebugGizmosPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
-                WireframePlugin::default(),
-            ))
-            .insert_resource(WireframeConfig {
-                global: self.wireframe,
-                ..default()
-            });
+        app.add_plugins((WireframePlugin::default(),)).insert_resource(WireframeConfig {
+            global: self.wireframe,
+            ..default()
+        });
 
         #[cfg(since12)]
         app.register_type::<DebugGizmos>()
@@ -55,21 +52,20 @@ impl Plugin for DebugGizmosPlugin {
                 #[cfg(since22)]
                 occupied: self.occupied,
             })
-            .add_systems(Update, (
-                draw_chunk_borders,
-                draw_chunk_spawn_radius,
-                #[cfg(since22)]
-                draw_occupied_voxels,
-            ));
+            .add_systems(
+                Update,
+                (
+                    draw_chunk_borders,
+                    draw_chunk_spawn_radius,
+                    #[cfg(since22)]
+                    draw_occupied_voxels,
+                ),
+            );
     }
 }
 
 #[cfg(since12)]
-fn draw_chunk_borders(
-    settings: Res<DebugGizmos>,
-    world: Res<VoxelWorld>,
-    mut gizmos: Gizmos,
-) {
+fn draw_chunk_borders(settings: Res<DebugGizmos>, world: Res<VoxelWorld>, mut gizmos: Gizmos) {
     if !settings.chunk_borders {
         return;
     }
@@ -92,26 +88,16 @@ fn draw_chunk_borders(
 }
 
 #[cfg(since12)]
-fn draw_chunk_spawn_radius(
-    settings: Res<DebugGizmos>,
-    player: Single<&Transform, With<Player>>,
-    mut gizmos: Gizmos,
-) {
+fn draw_chunk_spawn_radius(settings: Res<DebugGizmos>, player: Single<&Transform, With<Player>>, mut gizmos: Gizmos) {
     if !settings.chunk_spawn_radius {
         return;
     }
 
     let center = player.translation;
 
-    gizmos.lineloop(
-        chunk_radius_boundary(center, position_is_in_despawn_radius),
-        Color::srgb(1.0, 0.3, 0.2),
-    );
+    gizmos.lineloop(chunk_radius_boundary(center, position_is_in_despawn_radius), Color::srgb(1.0, 0.3, 0.2));
 
-    gizmos.lineloop(
-        chunk_radius_boundary(center, position_is_in_spawn_radius),
-        Color::srgb(0.2, 0.7, 1.0),
-    );
+    gizmos.lineloop(chunk_radius_boundary(center, position_is_in_spawn_radius), Color::srgb(0.2, 0.7, 1.0));
 
     #[cfg(since13)]
     {
@@ -127,10 +113,7 @@ fn draw_chunk_spawn_radius(
 }
 
 #[cfg(since12)]
-fn chunk_radius_boundary(
-    center: Vec3,
-    predicate: impl Fn(Vec2, Vec2) -> bool,
-) -> impl Iterator<Item = Vec3> {
+fn chunk_radius_boundary(center: Vec3, predicate: impl Fn(Vec2, Vec2) -> bool) -> impl Iterator<Item = Vec3> {
     const SEGMENTS: usize = 128;
 
     let center_2d = center.xz();

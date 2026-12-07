@@ -20,8 +20,14 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg(only{n:02})");
         println!("cargo:rustc-check-cfg=cfg(until{n:02})");
         println!("cargo:rustc-check-cfg=cfg(since{n:02})");
-        if current_chapter == n { println!("cargo:rustc-cfg=only{n:02}"); }
-        if current_chapter <= n { println!("cargo:rustc-cfg=until{n:02}"); }
-        if current_chapter >= n { println!("cargo:rustc-cfg=since{n:02}"); }
+        if current_chapter == n {
+            println!("cargo:rustc-cfg=only{n:02}");
+        }
+        if current_chapter <= n {
+            println!("cargo:rustc-cfg=until{n:02}");
+        }
+        if current_chapter >= n {
+            println!("cargo:rustc-cfg=since{n:02}");
+        }
     }
 }

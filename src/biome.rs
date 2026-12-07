@@ -1,6 +1,9 @@
 use crate::*;
 
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -131,11 +134,10 @@ impl WorldConfig {
     pub fn columns(&self, coord: ChunkCoord) -> Vec<Column> {
         let temperature = self.climate.temperature.area2(self.seed.wrapping_add(TEMPERATURE_SEED_OFFSET), coord);
         let humidity = self.climate.humidity.area2(self.seed.wrapping_add(HUMIDITY_SEED_OFFSET), coord);
-        let heights: Vec<_> = self.biomes.iter()
-            .map(|biome| biome.height.area2(self.seed, coord))
-            .collect();
+        let heights: Vec<_> = self.biomes.iter().map(|biome| biome.height.area2(self.seed, coord)).collect();
 
-        (0..CHUNK_WIDTH).flat_map(|z| (0..CHUNK_WIDTH).map(move |x| (x, z)))
+        (0..CHUNK_WIDTH)
+            .flat_map(|z| (0..CHUNK_WIDTH).map(move |x| (x, z)))
             .map(|(x, z)| {
                 let index = x + z * CHUNK_WIDTH;
                 let world_x = coord.x * CHUNK_WIDTH as i32 + x as i32;
@@ -207,7 +209,9 @@ impl WorldConfig {
     }
 
     pub fn ore_seed(&self, index: usize) -> i32 {
-        self.seed.wrapping_add(ORE_SEED_OFFSET).wrapping_add((index as i32 + 1).wrapping_mul(0x9E37_79B9u32 as i32))
+        self.seed
+            .wrapping_add(ORE_SEED_OFFSET)
+            .wrapping_add((index as i32 + 1).wrapping_mul(0x9E37_79B9u32 as i32))
     }
 
     /// Whether a tree grows in this column, given the column's biome.
@@ -219,17 +223,22 @@ impl WorldConfig {
     /// Which structures are placed in this column, given the column's biome.
     #[cfg(since21)]
     pub fn placed_structures(&self, column: &Column, x: i32, z: i32) -> Vec<PlacedStructure> {
-        column.structures.iter().enumerate().filter_map(|(index, structure)| {
-            let placed = match structure.placement {
-                StructurePlacementStrategy::Density(density) => {
-                    hash01(self.seed, x, z, STRUCTURE_SALT.wrapping_add(index as u64)) < density
-                }
-            };
-            placed.then(|| PlacedStructure {
-                asset: structure.asset.clone(),
-                origin: WorldCoord::new(x, column.height as i32 + 1, z),
+        column
+            .structures
+            .iter()
+            .enumerate()
+            .filter_map(|(index, structure)| {
+                let placed = match structure.placement {
+                    StructurePlacementStrategy::Density(density) => {
+                        hash01(self.seed, x, z, STRUCTURE_SALT.wrapping_add(index as u64)) < density
+                    }
+                };
+                placed.then(|| PlacedStructure {
+                    asset: structure.asset.clone(),
+                    origin: WorldCoord::new(x, column.height as i32 + 1, z),
+                })
             })
-        }).collect()
+            .collect()
     }
 }
 
@@ -258,19 +267,79 @@ impl Default for WorldConfig {
             },
             ores: {
                 #[cfg(all(since17, until18))]
-                {vec![
-                    Ore { name: "coal".into(), voxel: VoxelType::StoneCoal, min_height: 5, max_height: 60, rarity: 0.2, cluster_size: 3.0 },
-                    Ore { name: "iron".into(), voxel: VoxelType::StoneIron, min_height: 5, max_height: 45, rarity: 0.1, cluster_size: 3.0 },
-                    Ore { name: "gold".into(), voxel: VoxelType::StoneGold, min_height: 3, max_height: 25, rarity: 0.03, cluster_size: 2.0 },
-                    Ore { name: "diamond".into(), voxel: VoxelType::StoneDiamond, min_height: 1, max_height: 14, rarity: 0.01, cluster_size: 1.5 },
-                ]}
+                {
+                    vec![
+                        Ore {
+                            name: "coal".into(),
+                            voxel: VoxelType::StoneCoal,
+                            min_height: 5,
+                            max_height: 60,
+                            rarity: 0.2,
+                            cluster_size: 3.0,
+                        },
+                        Ore {
+                            name: "iron".into(),
+                            voxel: VoxelType::StoneIron,
+                            min_height: 5,
+                            max_height: 45,
+                            rarity: 0.1,
+                            cluster_size: 3.0,
+                        },
+                        Ore {
+                            name: "gold".into(),
+                            voxel: VoxelType::StoneGold,
+                            min_height: 3,
+                            max_height: 25,
+                            rarity: 0.03,
+                            cluster_size: 2.0,
+                        },
+                        Ore {
+                            name: "diamond".into(),
+                            voxel: VoxelType::StoneDiamond,
+                            min_height: 1,
+                            max_height: 14,
+                            rarity: 0.01,
+                            cluster_size: 1.5,
+                        },
+                    ]
+                }
                 #[cfg(all(since19))]
-                {vec![
-                    Ore { name: "coal".into(), voxel: TerrainType::StoneCoal, min_height: 5, max_height: 60, rarity: 0.2, cluster_size: 3.0 },
-                    Ore { name: "iron".into(), voxel: TerrainType::StoneIron, min_height: 5, max_height: 45, rarity: 0.1, cluster_size: 3.0 },
-                    Ore { name: "gold".into(), voxel: TerrainType::StoneGold, min_height: 3, max_height: 25, rarity: 0.03, cluster_size: 2.0 },
-                    Ore { name: "diamond".into(), voxel: TerrainType::StoneDiamond, min_height: 1, max_height: 14, rarity: 0.01, cluster_size: 1.5 },
-                ]}
+                {
+                    vec![
+                        Ore {
+                            name: "coal".into(),
+                            voxel: TerrainType::StoneCoal,
+                            min_height: 5,
+                            max_height: 60,
+                            rarity: 0.2,
+                            cluster_size: 3.0,
+                        },
+                        Ore {
+                            name: "iron".into(),
+                            voxel: TerrainType::StoneIron,
+                            min_height: 5,
+                            max_height: 45,
+                            rarity: 0.1,
+                            cluster_size: 3.0,
+                        },
+                        Ore {
+                            name: "gold".into(),
+                            voxel: TerrainType::StoneGold,
+                            min_height: 3,
+                            max_height: 25,
+                            rarity: 0.03,
+                            cluster_size: 2.0,
+                        },
+                        Ore {
+                            name: "diamond".into(),
+                            voxel: TerrainType::StoneDiamond,
+                            min_height: 1,
+                            max_height: 14,
+                            rarity: 0.01,
+                            cluster_size: 1.5,
+                        },
+                    ]
+                }
             },
             biomes: vec![
                 Biome {
@@ -285,12 +354,24 @@ impl Default for WorldConfig {
                         ..default()
                     },
                     surface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Grass }
-                        #[cfg(since19)] { TerrainType::Grass }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Grass
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Grass
+                        }
                     },
                     subsurface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Dirt }
-                        #[cfg(since19)] { TerrainType::Dirt }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Dirt
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Dirt
+                        }
                     },
                     #[cfg(until20)]
                     tree_density: 0.004,
@@ -322,12 +403,24 @@ impl Default for WorldConfig {
                         ..default()
                     },
                     surface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Sand }
-                        #[cfg(since19)] { TerrainType::Sand }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Sand
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Sand
+                        }
                     },
                     subsurface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Sand }
-                        #[cfg(since19)] { TerrainType::Sand }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Sand
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Sand
+                        }
                     },
                     #[cfg(until20)]
                     tree_density: 0.0,
@@ -349,12 +442,24 @@ impl Default for WorldConfig {
                         ..default()
                     },
                     surface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Stone }
-                        #[cfg(since19)] { TerrainType::Stone }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Stone
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Stone
+                        }
                     },
                     subsurface: {
-                        #[cfg(all(since17, until18))] { VoxelType::Stone }
-                        #[cfg(since19)] { TerrainType::Stone }
+                        #[cfg(all(since17, until18))]
+                        {
+                            VoxelType::Stone
+                        }
+                        #[cfg(since19)]
+                        {
+                            TerrainType::Stone
+                        }
                     },
                     #[cfg(until20)]
                     tree_density: 0.0005,

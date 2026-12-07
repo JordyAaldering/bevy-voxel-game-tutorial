@@ -25,39 +25,24 @@ pub struct PlayerCamera;
 
 #[cfg(until03)]
 fn spawn_player(mut commands: Commands) {
-    commands.spawn_scene(player(
-        vec3(1.5, 2.0, 4.0)
-    ));
+    commands.spawn_scene(player(vec3(1.5, 2.0, 4.0)));
 }
 
 #[cfg(all(since04, until06))]
 fn spawn_player(mut commands: Commands) {
-    commands.spawn_scene(player(
-        vec3(5.0, 6.0, 11.0)
-    ));
+    commands.spawn_scene(player(vec3(5.0, 6.0, 11.0)));
 }
 
 #[cfg(all(since07, until08))]
 fn spawn_player(mut commands: Commands) {
-    commands.spawn_scene(player(
-        vec3(4.5, 5.0, 4.5),
-        Quat::IDENTITY,
-        Quat::IDENTITY,
-    ));
+    commands.spawn_scene(player(vec3(4.5, 5.0, 4.5), Quat::IDENTITY, Quat::IDENTITY));
 }
 
 #[cfg(all(since09, until13))]
-fn spawn_player(
-    mut commands: Commands,
-    terrain: Res<crate::TerrainConfig>,
-) {
+fn spawn_player(mut commands: Commands, terrain: Res<crate::TerrainConfig>) {
     let height = terrain.height.sample2(terrain.seed, 0.0, 0.0);
 
-    commands.spawn_scene(player(
-        vec3(0.5, height + 1.0, 0.5),
-        Quat::IDENTITY,
-        Quat::IDENTITY,
-    ));
+    commands.spawn_scene(player(vec3(0.5, height + 1.0, 0.5), Quat::IDENTITY, Quat::IDENTITY));
 }
 
 #[cfg(since14)]
@@ -68,30 +53,23 @@ fn spawn_player(
 ) {
     let save = crate::WorldSave::load();
 
-    let position = save
-        .as_ref()
-        .map(|save| Vec3::from(save.player_position))
-        .unwrap_or_else(|| {
-            let height = {
-                #[cfg(until16)] { terrain.height.sample2(terrain.seed, 0.0, 0.0) }
-                #[cfg(since17)] { terrain.column(0, 0).height as f32 }
-            };
-            Vec3::new(1.5, height + 1.0, 1.5)
-        });
-    let rotation = save
-        .as_ref()
-        .map(|save| Quat::from_array(save.player_rotation))
-        .unwrap_or(Quat::IDENTITY);
-    let camera_rotation = save
-        .as_ref()
-        .map(|save| Quat::from_array(save.camera_rotation))
-        .unwrap_or(Quat::IDENTITY);
+    let position = save.as_ref().map(|save| Vec3::from(save.player_position)).unwrap_or_else(|| {
+        let height = {
+            #[cfg(until16)]
+            {
+                terrain.height.sample2(terrain.seed, 0.0, 0.0)
+            }
+            #[cfg(since17)]
+            {
+                terrain.column(0, 0).height as f32
+            }
+        };
+        Vec3::new(1.5, height + 1.0, 1.5)
+    });
+    let rotation = save.as_ref().map(|save| Quat::from_array(save.player_rotation)).unwrap_or(Quat::IDENTITY);
+    let camera_rotation = save.as_ref().map(|save| Quat::from_array(save.camera_rotation)).unwrap_or(Quat::IDENTITY);
 
-    commands.spawn_scene(player(
-        position,
-        rotation,
-        camera_rotation,
-    ));
+    commands.spawn_scene(player(position, rotation, camera_rotation));
 }
 
 // ================================================
@@ -99,10 +77,8 @@ fn spawn_player(
 // ================================================
 
 #[cfg(until06)]
-fn player(
-    position: Vec3,
-) -> impl Scene {
-    bsn!{
+fn player(position: Vec3) -> impl Scene {
+    bsn! {
         #Player
         Camera3d
         Transform::from_translation(position)
@@ -115,11 +91,7 @@ fn player(
 }
 
 #[cfg(since07)]
-fn player(
-    position: Vec3,
-    rotation: Quat,
-    camera_rotation: Quat,
-) -> impl Scene {
+fn player(position: Vec3, rotation: Quat, camera_rotation: Quat) -> impl Scene {
     bsn! {
         #Player
         Player

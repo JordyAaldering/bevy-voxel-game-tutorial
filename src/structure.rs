@@ -29,15 +29,14 @@ impl Structures {
             #[cfg(since21)]
             structures: {
                 let mut structures = HashMap::new();
-                for entry in fs::read_dir(Self::DIR)
-                    .map_err(|e| format!("{}: {e}", Self::DIR))?
-                {
+                for entry in fs::read_dir(Self::DIR).map_err(|e| format!("{}: {e}", Self::DIR))? {
                     let entry = entry.map_err(|e| format!("{}: {e}", Self::DIR))?;
                     let path = entry.path();
                     if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
                         continue;
                     }
-                    let name = path.file_stem()
+                    let name = path
+                        .file_stem()
                         .and_then(|name| name.to_str())
                         .ok_or_else(|| format!("Invalid structure filename: {}", path.display()))?;
                     if name == "tree_ch16" {
