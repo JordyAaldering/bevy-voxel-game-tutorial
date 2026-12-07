@@ -1,0 +1,147 @@
+# Cool Bevy features
+
+Useful Bevy features from recent releases, chosen for what they could add to this tutorial.
+Features the chapters already cover are listed at the top so they are not repeated.
+Each feature names the release that introduced it and suggests a chapter where it could fit.
+
+Release notes: [0.20](https://bevy.org/news/bevy-0-20/), [0.19](https://bevy.org/news/bevy-0-19/), [0.18](https://bevy.org/news/bevy-0-18/), [0.17](https://bevy.org/news/bevy-0-17/).
+Check API names against docs.rs before using them. Some were taken from summaries of the release notes.
+
+## Already covered
+
+- **BSN scenes** (`bsn!`, scene functions, `asset_value`): ch01, `scene.rs`, inventory, player.
+- **Schedules, custom schedules, run conditions, chaining**: ch01 and ch02.
+- **States** (`init_state`, `in_state`, `OnExit`): ch02, GIF recording in `screenshot.rs`.
+- **Error context** (`.context()` on `Result`/`Option`, 0.20): ch02 and ch12.
+- **Entity events and observers** (`EntityEvent`, `add_observer`): ch08 (as an alternative design) and ch13 (`ChunkDataChanged`).
+- **Messages** (`MessageReader` with `AppExit`): ch14, save on exit.
+- **`FixedUpdate` physics**: ch07.
+- **Async task pools** (`AsyncComputeTaskPool`, `IoTaskPool`): ch08, ch11 and ch13.
+- **Gizmos**: ch02, ch11 and ch21.
+- **Pan orbit camera** (0.20): ch12, editor camera.
+- **WESL shaders and `ExtendedMaterial`**: ch18 (GPU noise) and ch23 (chunk light).
+- **Mesh picking**: ch22.
+- **SparseSet storage for marker components**: ch08 and ch13.
+
+## Most useful for this project
+
+### ECS and scheduling
+
+- **Per-column change ticks** (0.20, [notes](https://bevy.org/news/bevy-0-20/#per-column-change-ticks))
+  - Opt in with `#[component(summary_tick)]`. A `Changed<T>` query can then skip whole columns of unchanged entities.
+  - Writes cost a little more, so it suits components that are read often but change rarely.
+  - That describes chunk components well. It could go with ch11 (performance debugging) or ch13.
+- **Weak ordering** (0.20, [notes](https://bevy.org/news/bevy-0-20/#weak-system-ordering-with-chain-weak))
+  - `chain_weak()`, `before_weak()` and `after_weak()` only order systems whose data access conflicts. Other systems may still run in parallel.
+  - The chunk pipeline in `voxel_world.rs` uses `.chain()`, which could be a good place to show the difference.
+- **Schedule randomization** (0.20, [notes](https://bevy.org/news/bevy-0-20/#schedule-randomization))
+  - Set `ScheduleBuildSettings::shuffle_seed` to shuffle the order of systems that have no explicit ordering. This exposes bugs that depend on system order.
+  - It would make a good testing aside for phased generation (ch13).
+- **Catching panics** (0.20, [notes](https://bevy.org/news/bevy-0-20/#catching-panics))
+  - Panics in systems, commands and observers go to the `FallbackErrorHandler`. That handler can log and continue instead of crashing.
+  - Useful in the structure editor, so a bug does not lose unsaved work.
+- **Bulk despawning** (0.20, [notes](https://bevy.org/news/bevy-0-20/#faster-bulk-despawning))
+  - `despawn_all::<Filter>()` is about 1.3–1.7× faster than despawning entities one by one.
+  - It fits `despawn_retired_chunks` (ch10).
+- **Contiguous query access** (0.19, [notes](https://bevy.org/news/bevy-0-19/#contiguous-query-access))
+  - `contiguous_iter(_mut)` gives queries back as table slices, which helps auto-vectorisation.
+  - It pairs well with the bitmask lighting idea in ch23.
+- **Observer run conditions** (0.19, [notes](https://bevy.org/news/bevy-0-19/#observer-run-conditions))
+  - Observers can use `.run_if(...)`, for example to react to chunk events only in some game modes.
+- **Delayed commands** (0.19, [notes](https://bevy.org/news/bevy-0-19/#delayed-commands))
+  - `commands.delayed().secs(..)` runs commands later. Possible uses are timed block breaking and despawning particles.
+- **Resources as components** (0.19, [notes](https://bevy.org/news/bevy-0-19/#resources-as-components))
+  - Resources are now entities, so hooks and observers can react to them.
+  - For example, regenerating the world when `WorldConfig` changes.
+- **`Spawned` filter and spawn ticks** (0.17, [notes](https://bevy.org/news/bevy-0-17/#entity-spawn-ticks))
+  - Query for entities spawned since the system last ran.
+- **Component propagation** (0.17, [notes](https://bevy.org/news/bevy-0-17/#component-propagation))
+  - `Propagate<C>` copies a component down a hierarchy.
+  - It could pass a chunk marker or render layer to the chunk's `voxels`/`terrain` mesh children (ch19).
+- **Multiple `&mut` components** (0.18, [notes](https://bevy.org/news/bevy-0-18/#safe-mutable-access-to-multiple-arbitrary-components))
+  - `get_components_mut` borrows several components mutably from one entity, with safe runtime checks.
+
+### Rendering and the sky (fits ch23)
+
+- **Procedural atmosphere** (0.16+)
+  - `Atmosphere` on the camera gives a physically based sky that follows the `DirectionalLight`.
+  - Since 0.18 it also occludes sunlight, which gives orange sunsets ([notes](https://bevy.org/news/bevy-0-18/#atmosphere-occlusion-and-pbr-shading)).
+  - It could do most of the `sky.rs` and `TimeOfDay` visuals.
+- **Procedural sun disk** (0.17, [notes](https://bevy.org/news/bevy-0-17/#procedural-sun-disk))
+  - `SunDisk` on the directional light draws the sun disc for you.
+- **Atmosphere environment map** (0.17, [notes](https://bevy.org/news/bevy-0-17/#realtime-filtered-environment-maps))
+  - `AtmosphereEnvironmentMapLight` makes the sky colour the ambient and reflected light, so terrain tints with the time of day.
+- **Distance fog** (`DistanceFog`, older)
+  - Hides chunks popping in at the load radius. It is cheap and makes a big visual difference.
+  - It could also go in ch10.
+- **Contact shadows** (0.19, [notes](https://bevy.org/news/bevy-0-19/#contact-shadows))
+  - Short-range screen-space shadows that make block edges and corners read better.
+- **Fullscreen material** (0.18, [notes](https://bevy.org/news/bevy-0-18/#fullscreen-material))
+  - `FullscreenMaterial` runs a post-process shader with no render-graph plumbing.
+  - It could add an underwater tint or a darkening vignette at night.
+- **Vignette and lens distortion** (0.19, [notes](https://bevy.org/news/bevy-0-19/#more-post-processing-effects))
+  - Ready-made camera effects.
+- **Mesh shaders** (0.20, [notes](https://bevy.org/news/bevy-0-20/#mesh-shaders))
+  - The release notes name voxels as a use case. It is a low-level API and doesn't work on the web.
+  - Possible "future directions" material after the shader chapter (ch18).
+- **Render recovery** (0.19, [notes](https://bevy.org/news/bevy-0-19/#render-recovery))
+  - `RenderErrorHandler` handles GPU errors, including a lost device.
+  - Relevant next to the GPU noise compute shaders (ch18).
+
+### Debugging and tooling (fits ch11, ch12, ch21)
+
+- **Text gizmos** (0.19, [notes](https://bevy.org/news/bevy-0-19/#text-gizmos))
+  - `Gizmos::text` draws labels in world space.
+  - It could label chunk coordinates or generation phases in `debug_gizmos.rs` without any UI.
+- **Diagnostics overlay** (0.19, [notes](https://bevy.org/news/bevy-0-19/#diagnostics-overlay))
+  - `DiagnosticsOverlayPlugin` shows diagnostics in game. Since 0.17 there is also a frame time graph in `FpsOverlayPlugin`.
+  - An easy in-game alternative to the telemetry web dashboard.
+- **Hot patching** (0.17, [notes](https://bevy.org/news/bevy-0-17/#hot-patching-systems-in-a-running-app))
+  - Edit a system and see the change without restarting (`hotpatching` feature, `dx serve --hot-patch`).
+  - Very handy for tuning terrain generation.
+- **Transform gizmo and infinite grid** (0.19, [transform gizmo](https://bevy.org/news/bevy-0-19/#interactive-transform-gizmo), [infinite grid](https://bevy.org/news/bevy-0-19/#infinite-grid))
+  - Editor-style move/rotate/scale handles and a ground grid. Both suit the structure editor (ch21).
+- **Free camera** (0.18, [notes](https://bevy.org/news/bevy-0-18/#first-party-camera-controllers))
+  - `FreeCamera` is a fly camera from Bevy itself, useful as a spectator mode.
+- **App settings** (0.19, [notes](https://bevy.org/news/bevy-0-19/#app-settings))
+  - `#[derive(SettingsGroup)]` with `SettingsPlugin` loads and saves settings as resources.
+  - It may replace the hand-written JSON in `settings.rs`. Check whether the names clash with the existing `SettingsPlugin`.
+- **Asset saving** (0.19, [notes](https://bevy.org/news/bevy-0-19/#asset-saving))
+  - `AssetSaver` and `save_using_saver` save assets at runtime. The structure editor could save structures this way.
+- **Easy screenshots and recording** (0.18, [notes](https://bevy.org/news/bevy-0-18/#easy-screenshot-and-video-recording))
+  - `EasyScreenshotPlugin` takes screenshots and records video. This could be a sidebar to the custom `screenshot.rs`.
+
+### UI (fits ch20 and the editors)
+
+- **`Ready` event for scenes** (0.20, [notes](https://bevy.org/news/bevy-0-20/#ready-event))
+  - Fires once a BSN scene's whole subtree has spawned, from the leaves up.
+  - It is a natural follow-on to the BSN introduction in ch01.
+- **`ViewportNode`** (0.17, [notes](https://bevy.org/news/bevy-0-17/#viewportnode))
+  - Renders a camera inside a UI node. For example, an item preview in the inventory or a minimap.
+- **Feathers widgets** (0.17+)
+  - Editor widgets: number input with scrubbing, colour input, dropdown and list view.
+  - They could replace some egui in the structure editor (experimental).
+- **Text input** (0.19, [notes](https://bevy.org/news/bevy-0-19/#text-input))
+  - `EditableText` could add a search box to the creative inventory.
+- **`Val::em`/`rem` and `FixedNode`** (0.20, [em/rem](https://bevy.org/news/bevy-0-20/#val-em-and-val-rem), [FixedNode](https://bevy.org/news/bevy-0-20/#fixednode))
+  - HUD sizing that scales with the font, and nodes pinned to the viewport. Both suit the hotbar and crosshair.
+
+## Older features (0.14–0.16) the tutorial doesn't use yet
+
+I didn't fetch these release notes. The links go to each release page.
+
+- **Required components** ([0.15](https://bevy.org/news/bevy-0-15/))
+  - `#[require(Transform, Visibility)]` on `Chunk` would make sure every chunk entity has what it needs.
+- **Component hooks** ([0.14](https://bevy.org/news/bevy-0-14/))
+  - `on_add` and `on_remove` could keep `VoxelWorld` in sync when chunk entities are spawned or despawned.
+- **Relationships** ([0.16](https://bevy.org/news/bevy-0-16/))
+  - Custom relationships beyond `ChildOf`. For example, a chunk could own its mesh entities.
+- **Computed states and sub-states** ([0.14](https://bevy.org/news/bevy-0-14/))
+  - These could drive the game mode or the editor/play mode from one source state.
+- **Entity disabling** ([0.16](https://bevy.org/news/bevy-0-16/))
+  - The `Disabled` component hides entities from queries by default.
+  - It could relate to ch10's handling of disabled meshes for distant chunks.
+- **One-shot systems** ([0.12](https://bevy.org/news/bevy-0-12/))
+  - `commands.run_system(id)` runs a system on demand, for example "regenerate world" in the editor.
+- **Curves and easing** ([0.15](https://bevy.org/news/bevy-0-15/))
+  - `EasingCurve` could smooth camera, sky colour or hotbar animations.
