@@ -31,6 +31,23 @@ impl ChunkNeighbors {
             north_west: chunks.get(&(pos + CompassOctant::NorthWest)).cloned(),
         }
     }
+
+    /// The neighbor at chunk offset `(dx, dz)`, or `None` if it is missing or not a direct neighbor.
+    #[cfg(since23)]
+    pub fn at(&self, dx: i32, dz: i32) -> Option<&ChunkData> {
+        let octant = match (dx, dz) {
+            ( 0,  1) => CompassOctant::North,
+            ( 1,  1) => CompassOctant::NorthEast,
+            ( 1,  0) => CompassOctant::East,
+            ( 1, -1) => CompassOctant::SouthEast,
+            ( 0, -1) => CompassOctant::South,
+            (-1, -1) => CompassOctant::SouthWest,
+            (-1,  0) => CompassOctant::West,
+            (-1,  1) => CompassOctant::NorthWest,
+            _ => return None,
+        };
+        self[octant].as_deref()
+    }
 }
 
 impl Index<CompassQuadrant> for ChunkNeighbors {

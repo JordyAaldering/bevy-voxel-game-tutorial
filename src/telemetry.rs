@@ -112,6 +112,7 @@ fn collect_chunk_telemetry(
             ChunkGenerationPhase::Ores => &mut snapshot.ores,
             ChunkGenerationPhase::Caves => &mut snapshot.caves,
             ChunkGenerationPhase::Structures => &mut snapshot.structures,
+            #[cfg(since23)]
             ChunkGenerationPhase::Lighting => &mut snapshot.lighting,
             ChunkGenerationPhase::Mesh => &mut snapshot.mesh,
             ChunkGenerationPhase::Done

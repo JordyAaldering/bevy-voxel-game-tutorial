@@ -1,4 +1,4 @@
-//! Assumes that chapter 20 is the main binary in Cargo.toml, because this file relies
+//! Assumes that chapter 22 is the main binary in Cargo.toml, because this file relies
 //! on the automatically generated features (e.g., `until14`, `only17`, `since20`).
 
 #![allow(unused)]

@@ -38,16 +38,18 @@ impl Direction {
     //     }
     // }
 
-    // pub const fn offset(self) -> (i32, i32, i32) {
-    //     match self {
-    //         Self::Right  => ( 1,  0,  0),
-    //         Self::Left   => (-1,  0,  0),
-    //         Self::Top    => ( 0,  1,  0),
-    //         Self::Bottom => ( 0, -1,  0),
-    //         Self::Front  => ( 0,  0,  1),
-    //         Self::Back   => ( 0,  0, -1),
-    //     }
-    // }
+    #[cfg(since23)]
+    pub const fn offset(self) -> bevy::math::IVec3 {
+        use bevy::math::IVec3;
+        match self {
+            Self::Right  => IVec3::X,
+            Self::Left   => IVec3::NEG_X,
+            Self::Top    => IVec3::Y,
+            Self::Bottom => IVec3::NEG_Y,
+            Self::Front  => IVec3::Z,
+            Self::Back   => IVec3::NEG_Z,
+        }
+    }
 
     // /// Returns the outward-facing normal vector for this direction.
     // pub const fn vec3(self) -> Vec3 {

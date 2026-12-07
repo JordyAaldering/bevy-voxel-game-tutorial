@@ -37,6 +37,11 @@ impl VoxelCoord {
     pub const fn local_position(self) -> Vec3 {
         vec3(self.x as f32, self.y as f32, self.z as f32)
     }
+
+    #[cfg(since23)]
+    pub const fn as_ivec3(self) -> bevy::math::IVec3 {
+        bevy::math::IVec3::new(self.x as i32, self.y as i32, self.z as i32)
+    }
 }
 
 impl std::ops::Add<Direction> for VoxelCoord {

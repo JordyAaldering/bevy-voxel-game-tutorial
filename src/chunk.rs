@@ -7,7 +7,7 @@ pub use phase::*;
 use crate::*;
 
 #[allow(unused_imports)]
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 #[allow(unused_imports)]
 use bevy::prelude::*;
@@ -58,6 +58,14 @@ pub struct ChunkData {
     entity: Option<Entity>,
     #[cfg(since13)]
     pub generation_phase: ChunkGenerationPhase,
+    /// The block and sky light levels of all voxels in the chunk.
+    #[cfg(since23)]
+    #[wincode(skip)]
+    pub light: Option<Arc<ChunkLight>>,
+    /// Increased whenever the light has to be computed again, so that outdated lighting tasks can be discarded.
+    #[cfg(since23)]
+    #[wincode(skip)]
+    pub light_version: u32,
 }
 
 #[cfg(since08)]
@@ -119,6 +127,10 @@ impl ChunkData {
             entity: Some(entity),
             #[cfg(since13)]
             generation_phase: ChunkGenerationPhase::Height,
+            #[cfg(since23)]
+            light: None,
+            #[cfg(since23)]
+            light_version: 0,
         }
     }
 
@@ -190,6 +202,9 @@ impl ChunkData {
                 if self.is_face_visible(neighbors, voxel_pos, direction) {
                     let origin = voxel_pos.local_position();
                     let texture = atlas.texture(voxel, direction, variant_seed(chunk_pos, voxel_pos));
+                    // A face is lit by the voxel in front of it
+                    #[cfg(since23)]
+                    voxel_mesh.set_light(self.light_at(neighbors, voxel_pos.as_ivec3() + direction.offset()));
                     voxel_mesh.add_quad(direction, origin, texture);
                 }
             }
@@ -261,6 +276,15 @@ impl ChunkData {
                     }
 
                     let samples = OFFSETS.map(|(dx, dy, dz)| sample(x + dx, y + dy, z + dz));
+                    #[cfg(since23)]
+                    {
+                        // The surface is lit by the brightest voxel around it
+                        let light = OFFSETS
+                            .map(|(dx, dy, dz)| self.light_at(neighbors, IVec3::new((x + dx) as i32, (y + dy) as i32, (z + dz) as i32)))
+                            .into_iter()
+                            .fold(Vec2::ZERO, Vec2::max);
+                        mesh.set_light(light);
+                    }
                     mesh.add_binary_marching_cube(corners, |corner, direction| {
                         let (chunk, pos) = samples[corner]
                             .expect("A solid terrain sample must reference a voxel");
@@ -359,7 +383,12 @@ impl ChunkData {
             Ok(mut chunk) if chunk.coord == coord => {
                 chunk.entity = Some(entity);
                 // Meshes are not saved, so a loaded chunk always has to be meshed again
-                chunk.generation_phase = chunk.generation_phase.min(ChunkGenerationPhase::Mesh);
+                #[cfg(until22)]
+                let first_unsaved_phase = ChunkGenerationPhase::Mesh;
+                // Since chapter 23, the light is not saved either
+                #[cfg(since23)]
+                let first_unsaved_phase = ChunkGenerationPhase::Lighting;
+                chunk.generation_phase = chunk.generation_phase.min(first_unsaved_phase);
                 Some(chunk)
             }
             Ok(_) => {

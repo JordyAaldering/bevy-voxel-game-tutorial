@@ -127,8 +127,13 @@ pub struct MeshTask(pub Task<Mesh>);
 #[derive(Resource)]
 pub struct VoxelAtlas(pub TextureAtlasLayout);
 
+#[cfg(until22)]
+pub type ChunkMaterialAsset = StandardMaterial;
+#[cfg(since23)]
+pub type ChunkMaterialAsset = ChunkLightMaterial;
+
 #[derive(Resource)]
-pub struct ChunkMaterial(pub Handle<StandardMaterial>);
+pub struct ChunkMaterial(pub Handle<ChunkMaterialAsset>);
 
 impl Plugin for VoxelWorldPlugin {
     fn build(&self, app: &mut App) {
@@ -380,6 +385,16 @@ impl VoxelWorld {
                 }
             }
         }
+
+        // The edit can also change the light of every chunk that is close enough
+        #[cfg(since23)]
+        for (dx, dz) in chunks_lit_through(voxel_pos) {
+            let coord = ChunkCoord::new(chunk_pos.x + dx, chunk_pos.z + dz);
+            if let Some(chunk) = self.chunks.get_mut(&coord) {
+                Arc::make_mut(chunk).invalidate_light();
+                self.notify_chunk(commands, coord);
+            }
+        }
     }
 
 }
@@ -586,7 +601,7 @@ fn setup_chunk_material(
 fn setup_chunk_material(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<ChunkMaterialAsset>>,
     mut atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
     let (atlas, image) = build_voxel_atlas(&mut images)
@@ -601,11 +616,18 @@ fn setup_chunk_material(
         layout,
     });
 
-    let material = materials.add(StandardMaterial {
+    let base = StandardMaterial {
         base_color_texture: Some(texture),
         perceptual_roughness: 0.9,
         reflectance: 0.1,
         ..default()
+    };
+    #[cfg(until22)]
+    let material = materials.add(base);
+    #[cfg(since23)]
+    let material = materials.add(ChunkLightMaterial {
+        base,
+        extension: ChunkLightExtension::default(),
     });
 
     commands.insert_resource(ChunkMaterial(material));
@@ -987,13 +1009,6 @@ fn generate_structures(coord: ChunkCoord, config: &WorldConfig) -> GeneratedStru
     origins
 }
 
-#[cfg(since23)]
-fn propagate_lighting(neighbors: &ChunkNeighbors) -> () {
-    todo!();
-
-    ()
-}
-
 #[cfg(since13)]
 fn on_chunk_data_changed(
     event: On<ChunkDataChanged>,
@@ -1147,8 +1162,17 @@ fn poll_chunk_generation_tasks(
                 world.notify_neighbors(&mut commands, chunk.coord);
             }
             #[cfg(since23)]
-            ChunkGenerationResult::Lights(()) => {
-                todo!();
+            ChunkGenerationResult::Light { light, version } => {
+                let data = &mut world[chunk];
+                // A voxel changed while the light was computed, so it has to be computed again
+                if data.light_version != version {
+                    world.notify_chunk(&mut commands, chunk.coord);
+                } else {
+                    data.light = Some(Arc::new(light));
+                    data.generation_phase = data.generation_phase.next();
+                    world.notify_chunk(&mut commands, chunk.coord);
+                    world.notify_neighbors(&mut commands, chunk.coord);
+                }
             }
             ChunkGenerationResult::Mesh { voxels, terrain } => {
                 match chunk_meshes {
@@ -1179,8 +1203,16 @@ fn poll_chunk_generation_tasks(
                 }
 
                 let data = &mut world[chunk];
-                assert!(data.generation_phase >= ChunkGenerationPhase::Mesh);
-                data.generation_phase = data.generation_phase.next();
+                #[cfg(until22)]
+                {
+                    assert!(data.generation_phase >= ChunkGenerationPhase::Mesh);
+                    data.generation_phase = data.generation_phase.next();
+                }
+                // An edit may have sent the chunk back to the lighting phase while this mesh was built
+                #[cfg(since23)]
+                if data.generation_phase >= ChunkGenerationPhase::Mesh {
+                    data.generation_phase = data.generation_phase.next();
+                }
             }
             ChunkGenerationResult::Error(e) => panic!("Chunk {} generation failed: {e}", chunk.coord),
         }
@@ -1382,11 +1414,15 @@ fn start_chunk_generation_tasks(
             ChunkGenerationPhase::Lighting => {
                 let coord = chunk.coord;
                 let neighbors = ChunkNeighbors::from(chunk.coord, &world.chunks);
+                let data = Arc::clone(data);
 
                 trace!("Propagating lighting {}", coord);
 
                 pool.spawn(async move {
-                    ChunkGenerationResult::Lights(propagate_lighting(&neighbors))
+                    ChunkGenerationResult::Light {
+                        light: ChunkLight::compute(&data, &neighbors),
+                        version: data.light_version,
+                    }
                 })
             }
             ChunkGenerationPhase::Mesh |

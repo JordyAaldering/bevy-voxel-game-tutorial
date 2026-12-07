@@ -16,6 +16,11 @@ pub struct MeshData<'a> {
     vertices: Vec<Vec3>,
     normals: Vec<Vec3>,
     uvs: Vec<Vec2>,
+    /// `(block, sky)` light per vertex
+    #[cfg(since23)]
+    lights: Vec<Vec2>,
+    #[cfg(since23)]
+    light: Vec2,
     _marker: PhantomData<&'a ()>,
 }
 
@@ -28,16 +33,32 @@ impl<'a> MeshData<'a> {
             indices: Vec::new(),
             normals: Vec::new(),
             uvs: Vec::new(),
+            #[cfg(since23)]
+            lights: Vec::new(),
+            #[cfg(since23)]
+            light: Vec2::ZERO,
             _marker: PhantomData,
         }
     }
 
+    /// Sets the normalised `(block, sky)` light of all vertices that are added from now on.
+    #[cfg(since23)]
+    pub fn set_light(&mut self, light: Vec2) {
+        self.light = light;
+    }
+
     pub fn build(&mut self) -> Mesh {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, std::mem::take(&mut self.vertices))
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, std::mem::take(&mut self.normals))
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, std::mem::take(&mut self.uvs))
-            .with_inserted_indices(Indices::U32(std::mem::take(&mut self.indices)))
+            .with_inserted_indices(Indices::U32(std::mem::take(&mut self.indices)));
+
+        // Read by the chunk material; this is the otherwise unused second UV set
+        #[cfg(since23)]
+        let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, std::mem::take(&mut self.lights));
+
+        mesh
     }
 
     #[cfg(until05)]
@@ -65,6 +86,8 @@ impl<'a> MeshData<'a> {
         self.vertices.extend(quad_vertices(direction, origin));
         self.normals.extend(quad_normals(direction));
         self.uvs.extend(quad_uvs(self.atlas, texture));
+        #[cfg(since23)]
+        self.lights.extend([self.light; 4]);
     }
 
     /// Appends a triangle with mesh-local positions and atlas-space UVs.
@@ -75,6 +98,8 @@ impl<'a> MeshData<'a> {
         self.vertices.extend(vertices);
         self.normals.extend(normals);
         self.uvs.extend(uvs);
+        #[cfg(since23)]
+        self.lights.extend([self.light; 3]);
     }
 
     /// Polygonizes binary terrain samples at voxel centers.

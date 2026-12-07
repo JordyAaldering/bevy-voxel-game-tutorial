@@ -88,7 +88,7 @@ impl ChunkGenerationPhase {
             #[cfg(since17)] Self::Ores => Color::hsl(43.0, 0.96, 0.56),
             #[cfg(since17)] Self::Caves => Color::hsl(255.0, 0.92, 0.76),
             #[cfg(since16)] Self::Structures => Color::hsl(329.0, 0.86, 0.70),
-            #[cfg(since23)] Self::Lighting => todo!(),
+            #[cfg(since23)] Self::Lighting => Color::hsl(52.0, 0.95, 0.65),
             Self::Mesh => Color::hsl(158.0, 0.64, 0.52),
             Self::Done => Color::hsl(0.0, 0.0, 1.0),
         }
@@ -154,7 +154,8 @@ pub enum ChunkGenerationResult {
     Structures(Vec<WorldCoord>),
     #[cfg(since21)]
     Structures(Vec<PlacedStructure>),
-    Lights(()),
+    #[cfg(since23)]
+    Light { light: ChunkLight, version: u32 },
     #[cfg(until18)]
     Mesh(Mesh),
     #[cfg(since19)]

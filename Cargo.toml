@@ -8,13 +8,14 @@ default-run = "main"
 name = "main"
 path = "src/chapter23.rs"
 
-[[bin]]
-name = "structure_editor"
-path = "src/structure_editor.rs"
+# For now, the structure editor only works for chapter 22
+# [[bin]]
+# name = "structure_editor"
+# path = "src/structure_editor.rs"
 
-#[[bin]]
-#name = "noise_viewer"
-#path = "src/noise_viewer.rs"
+# [[bin]]
+# name = "noise_viewer"
+# path = "src/noise_viewer.rs"
 
 [profile.dev]
 opt-level = 1

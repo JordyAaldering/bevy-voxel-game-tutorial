@@ -82,6 +82,74 @@ The mesh generation we of course do during the mesh generation phase.
 If we want to smooth the light, we need access to the light information of the neighbouring chunks, but the mesh generation already has that anyway.
 For the light generation, we add a new phase, to separate concerns and so it is easier to see whether the lighting generation or mesh generation is taking more time, I add the lighting as a new phase.
 
+## Implementation notes (draft)
+
+Rough notes on how the implementation works, to be written out properly.
+
+### The lightmap (`light.rs`)
+
+- `MAX_LIGHT_LEVEL` is 17, so light reaches at most `PAD = 16` voxels away from its source.
+  The flood fill covers the chunk plus `PAD` voxels on each horizontal side: `32 + 2 * 16 = 64` voxels, one `u64` per row along x.
+  A compile-time assert guards this.
+- A `LightMap` holds one bit per voxel of that 64×64×`CHUNK_HEIGHT` area.
+  Rows are ordered `z * CHUNK_HEIGHT + y`, so the rows above and below a row are its direct neighbours in memory.
+- `LightInput` gathers what the flood fill needs from the chunk and its 8 neighbours, which is why the lighting phase needs all neighbours:
+  - `open`: the voxels light passes through, that is transparent voxels plus the light sources themselves (a source is solid, but has to let its own light out).
+  - `sources`: one `LightMap` per light level that has sources.
+    The level of a block comes from `BlockType::light_level`.
+  - `sky`: the voxels with only transparent voxels above them.
+    This is again done per row: walk each z slice from the top down, and AND every row with the row above it.
+  - A missing neighbour is left fully opaque, so no light comes from it.
+
+### The flood fill
+
+- `flood` counts down from level 17 to 1.
+  In each iteration:
+  1. OR in the sources of the current level; a source only joins once the iteration reaches its own strength, so all light in the map always has the same strength.
+  2. `record_newly_lit`: every centre-chunk voxel that is lit now but was not before gets the current level (`reached & !lit`).
+  3. `grow_one_round`: spread one voxel in all 6 directions.
+     `row << 1` and `row >> 1` spread along x, the rows at `±1` spread along y, and the rows at `±CHUNK_HEIGHT` spread along z.
+     The result is ANDed with `open`.
+- It stops early once nothing grows anymore and no weaker sources are left to add.
+- The outermost z rows are never grown into: light there is too weak to ever reach the chunk.
+  Only a full-strength source placed there can, and those rows are still read as input.
+- Block light and sky light use the same `flood`.
+  Sky light is simply a single "source" map at full strength: the `sky` map.
+- Output: `ChunkLight { block, sky }`, one level per voxel of the chunk itself.
+  It is stored on `ChunkData`, but not saved to disk.
+  Loaded chunks go back to the `Lighting` phase.
+
+### Meshing and rendering
+
+- `ChunkData::light_at` reads the light of a voxel next to the chunk, possibly in a neighbouring chunk, normalised to `0..=1`.
+- Block faces use the light of the voxel in front of the face.
+  Marching-cubes cells use the brightest of their 8 corner voxels, because the terrain voxels themselves are unlit.
+- `MeshData::set_light` sets the light for the vertices added after it.
+  The `(block, sky)` pair goes into the otherwise unused `ATTRIBUTE_UV_1`.
+- `sky.rs`: the chunk material becomes an `ExtendedMaterial` with a `sun_intensity` uniform, driven by `TimeOfDay`.
+  The shader (`chunk_light.wesl`) uses `max(block, sky * sun_intensity)`, so day and night never require relighting or remeshing.
+- The baked light replaces Bevy's lighting entirely: the shader does not call `apply_pbr_lighting`.
+  - Why: chapter 23 removed the `DirectionalLight` from `scene.rs`. Bevy's PBR lighting then only had its dim default ambient light, so even a light level of 17 looked dark.
+    Adding a sun back would also light cave walls deep underground, and would overlap with the baked sky light.
+  - Final colour: `texture colour × brightness × face shading`.
+    - `brightness = max(MIN_BRIGHTNESS, 2^(-(1 - level) × 17 × FALLOFF_PER_LEVEL))`, so level 17 is full brightness, and every level lower is a bit darker.
+    - Face shading replaces the shading a sun would give, so edges stay readable: a fixed factor per face direction (top 1.0, sides 0.8 and 0.7, bottom 0.6).
+      Marching-cubes terrain blends between these values through its smooth normals.
+  - `main_pass_post_lighting_processing` still runs, so fog and similar effects keep working.
+  - Trade-off: no real-time shadows or specular highlights.
+    The `perceptual_roughness`/`reflectance` of the material have no effect anymore.
+
+### Phases and edits
+
+- `Lighting` sits between `Structures` and `Mesh`.
+  It waits until all 8 neighbours have finished `Structures`, because their trees and houses can reach into this chunk.
+  `Mesh` then waits until all neighbours are lit, because faces on the border sample the neighbours' light.
+- Editing a voxel sends every chunk whose lightmap contains it back to `Lighting` (`chunks_lit_through`).
+  That is the chunk itself, and the neighbours within `PAD` voxels: the side neighbour each way along x and z, and the diagonal one between them.
+- An edit can happen while a lighting or mesh task is still running:
+  - `ChunkData::light_version` is increased on every edit. A finished lighting task whose version is outdated is thrown away, and the chunk is lit again.
+  - A mesh that finishes after its chunk was sent back to `Lighting` is still shown, but does not advance the phase.
+
 # Future directions
 
 ## Coloured light.

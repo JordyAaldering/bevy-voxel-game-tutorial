@@ -15,9 +15,9 @@ mod ore;
 mod physics;
 mod player;
 mod raycast;
-mod scene;
 mod screenshot;
 mod settings;
+mod sky;
 mod structure;
 mod telemetry;
 mod voxel_atlas;
@@ -33,15 +33,16 @@ use crate::{
     game_view::*,
     gamemode::*,
     inventory::*,
+    light::*,
     meshdata::*,
     noise::*,
     ore::*,
     physics::*,
     player::*,
     raycast::*,
-    scene::*,
     screenshot::*,
     settings::*,
+    sky::*,
     structure::*,
     telemetry::*,
     voxel::*,
@@ -304,6 +305,19 @@ mod voxel {
     }
 }
 
+impl BlockType {
+    pub fn light_level(self) -> Option<LightLevel> {
+        let b = match self {
+            Self::CottonBlue => 17,
+            Self::CottonGreen => 13,
+            Self::CottonRed => 9,
+            Self::CottonWhite => 3,
+            _ => return None,
+        };
+        Some(b)
+    }
+}
+
 /// Global world state, stored in `world.bin`.
 #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
 struct WorldSave {
@@ -361,6 +375,7 @@ fn main() -> AppExit {
             GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,
+            SkyPlugin,
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
