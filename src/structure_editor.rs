@@ -1,7 +1,21 @@
-//! Assumes that chapter 22 is the main binary in Cargo.toml, because this file relies
-//! on the automatically generated features (e.g., `until14`, `only17`, `since20`).
+//! The structure editor works for chapter 22 and later. It relies on the automatically
+//! generated features (e.g., `until14`, `only17`, `since20`) of whichever chapter is the
+//! main binary in Cargo.toml.
 
 #![allow(unused)]
+
+/// Earlier chapters lack what the editor needs, but they should still build.
+#[cfg(until21)]
+fn main() {
+    eprintln!("The structure editor requires chapter 22 or later");
+}
+
+/// Applies `#[cfg(since22)]` to every item inside it.
+macro_rules! since22 {
+    ($($item:item)*) => { $(#[cfg(since22)] $item)* };
+}
+
+since22! {
 
 mod biome;
 mod chunk;
@@ -10,7 +24,10 @@ mod coords;
 mod gamemode;
 mod game_view;
 mod inventory;
+#[cfg(since23)]
+mod light;
 mod marching;
+mod mesh_structure;
 mod meshdata;
 mod noise;
 mod ore;
@@ -20,6 +37,8 @@ mod raycast;
 mod scene;
 mod screenshot;
 mod settings;
+#[cfg(since23)]
+mod sky;
 mod structure;
 mod voxel_atlas;
 mod voxel_world;
@@ -32,6 +51,7 @@ use crate::{
     gamemode::*,
     game_view::*,
     inventory::*,
+    mesh_structure::*,
     meshdata::*,
     noise::*,
     ore::*,
@@ -45,6 +65,11 @@ use crate::{
     voxel::*,
     voxel_atlas::*,
     voxel_world::*,
+};
+#[cfg(since23)]
+use crate::{
+    light::*,
+    sky::*,
 };
 
 use std::{
@@ -62,7 +87,8 @@ use bevy_inspector_egui::bevy_egui::{
 };
 use bevy_inspector_egui::egui;
 
-pub const CHUNK_WIDTH: usize = 64;
+// Lighting requires chunks to be 32 voxels wide
+pub const CHUNK_WIDTH: usize = 32;
 pub const CHUNK_HEIGHT: usize = 32;
 
 const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/structure_editor");
@@ -88,6 +114,7 @@ mod voxel {
     /// | Air      | `000` |
     /// | Block    | `001` |
     /// | Terrain  | `010` |
+    /// | Occupied | `011` |
     ///
     /// The individual block and terrain types are defined as separate enums.
     /// Their discriminants are stored in the lower 13 bits, allowing them to
@@ -102,6 +129,9 @@ mod voxel {
     /// Most operations can work directly on the packed representation using
     /// bit masks, avoiding the need to unpack the value. The `unpack` method is
     /// provided for cases where the actual `BlockType` or `TerrainType` is needed.
+    ///
+    /// An occupied voxel is part of a mesh structure, such as a tree. It is invisible,
+    /// but solid, and its payload points to the origin of that structure.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
     #[derive(serde::Serialize, serde::Deserialize)]
@@ -115,6 +145,7 @@ mod voxel {
         Air,
         Block(BlockType),
         Terrain(TerrainType),
+        Occupied(crate::OriginOffset),
     }
 
     impl Into<VoxelType> for VoxelTypeItem {
@@ -123,6 +154,7 @@ mod voxel {
                 Self::Air => VoxelType::AIR,
                 Self::Block(block) => VoxelType::from_block(block),
                 Self::Terrain(terrain) => VoxelType::from_terrain(terrain),
+                Self::Occupied(offset) => VoxelType::occupied(offset),
             }
         }
     }
@@ -242,6 +274,7 @@ mod voxel {
         const DISCRIMINANT_AIR: u16 = 0b000 << 13;
         const DISCRIMINANT_BLOCK: u16 = 0b001 << 13;
         const DISCRIMINANT_TERRAIN: u16 = 0b010 << 13;
+        const DISCRIMINANT_OCCUPIED: u16 = 0b011 << 13;
 
         pub const AIR: Self = Self(Self::DISCRIMINANT_AIR);
 
@@ -253,8 +286,12 @@ mod voxel {
             Self(Self::DISCRIMINANT_TERRAIN | (terrain as u16))
         }
 
+        pub const fn occupied(offset: crate::OriginOffset) -> Self {
+            Self(Self::DISCRIMINANT_OCCUPIED | offset.to_bits())
+        }
+
         pub const fn is_transparent(self) -> bool {
-            self.is_air()
+            self.is_air() || self.is_occupied()
         }
 
         pub const fn is_solid(self) -> bool {
@@ -271,6 +308,19 @@ mod voxel {
 
         pub const fn is_terrain(self) -> bool {
             (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_TERRAIN
+        }
+
+        pub const fn is_occupied(self) -> bool {
+            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_OCCUPIED
+        }
+
+        /// Where to find the origin of the mesh structure that occupies this voxel.
+        pub const fn origin_offset(self) -> Option<crate::OriginOffset> {
+            if self.is_occupied() {
+                Some(crate::OriginOffset::from_bits(self.0 & Self::TYPE_MASK))
+            } else {
+                None
+            }
         }
 
         pub const fn is_block_id(self, id: BlockType) -> bool {
@@ -304,9 +354,24 @@ mod voxel {
                 Self::DISCRIMINANT_AIR => VoxelTypeItem::Air,
                 Self::DISCRIMINANT_BLOCK => VoxelTypeItem::Block(BlockType::try_from(payload)?),
                 Self::DISCRIMINANT_TERRAIN => VoxelTypeItem::Terrain(TerrainType::try_from(payload)?),
+                Self::DISCRIMINANT_OCCUPIED => VoxelTypeItem::Occupied(crate::OriginOffset::from_bits(payload)),
                 _ => return Err(format!("Invalid voxel discriminant: {discriminant:#X}")),
             })
         }
+    }
+}
+
+#[cfg(since23)]
+impl BlockType {
+    pub fn light_level(self) -> Option<LightLevel> {
+        let b = match self {
+            Self::CottonBlue => 17,
+            Self::CottonGreen => 13,
+            Self::CottonRed => 9,
+            Self::CottonWhite => 3,
+            _ => return None,
+        };
+        Some(b)
     }
 }
 
@@ -379,6 +444,9 @@ fn main() -> AppExit {
             GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,
+            MeshStructurePlugin,
+            #[cfg(since23)]
+            SkyPlugin,
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
@@ -477,6 +545,7 @@ fn handle_structure_editor_actions(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut world: ResMut<VoxelWorld>,
     material: Res<ChunkMaterial>,
+    structures: Res<MeshStructures>,
     mut state: ResMut<StructureEditorState>,
     mut air: ResMut<ExplicitAirBlocks>,
 ) {
@@ -494,7 +563,8 @@ fn handle_structure_editor_actions(
     };
 
     if matches!(action, StructureEditorAction::New) {
-        match replace_structure(&mut commands, &mut world, &material, &Structure { voxels: vec![] })
+        let empty = Structure { voxels: vec![], meshes: vec![] };
+        match replace_structure(&mut commands, &mut world, &material, &structures, &empty)
             .and_then(|_| {
                 world.set_voxel(
                     &mut commands,
@@ -522,9 +592,12 @@ fn handle_structure_editor_actions(
         });
 
         if let Some(path) = path {
-            match save_structure(&world, &air.coords, &path) {
-                Ok(voxel_count) => {
-                    state.status = format!("Saved {voxel_count} voxels to {}", path.display());
+            match save_structure(&world, &air.coords, &structures, &path) {
+                Ok((voxel_count, mesh_count)) => {
+                    state.status = format!(
+                        "Saved {voxel_count} voxels and {mesh_count} meshes to {}",
+                        path.display(),
+                    );
                     state.path = Some(path);
                 }
                 Err(error) => state.status = format!("Failed to save structure: {error}"),
@@ -546,6 +619,7 @@ fn handle_structure_editor_actions(
                 &mut commands,
                 &mut world,
                 &material,
+                &structures,
                 &structure,
             ) {
                 Ok(voxel_count) => {
@@ -605,12 +679,14 @@ fn structure_editor_menu(
 fn save_structure(
     world: &VoxelWorld,
     air: &std::collections::HashSet<WorldCoord>,
+    structures: &MeshStructures,
     path: &Path,
-) -> Result<usize, String> {
+) -> Result<(usize, usize), String> {
     let mut voxels = Vec::new();
     for (chunk_coord, chunk) in &world.chunks {
         for (local, voxel) in chunk.iter() {
-            if voxel.is_air() {
+            // Occupied voxels are saved as part of their mesh structure
+            if voxel.is_air() || voxel.is_occupied() {
                 continue;
             }
 
@@ -637,8 +713,24 @@ fn save_structure(
     }
 
     voxels.sort_by_key(|voxel| <[i32; 3]>::from(voxel.pos));
-    let count = voxels.len();
-    let json = serde_json::to_string_pretty(&Structure { voxels })
+
+    // The variant and a random rotation depend on where the structure is placed, so they are not saved
+    let mut meshes: Vec<_> = world.chunks.values()
+        .flat_map(|chunk| &chunk.meshes)
+        .map(|instance| {
+            let fixed = structures.id(&instance.mesh)
+                .is_some_and(|id| structures[id].rotation == MeshRotation::Fixed);
+            StructureMesh {
+                pos: instance.origin,
+                mesh: instance.mesh.clone(),
+                quarter_turns: fixed.then_some(instance.quarter_turns),
+            }
+        })
+        .collect();
+    meshes.sort_by_key(|mesh| <[i32; 3]>::from(mesh.pos));
+
+    let count = (voxels.len(), meshes.len());
+    let json = serde_json::to_string_pretty(&Structure { voxels, meshes })
         .map_err(|error| format!("Failed to encode structure: {error}"))?;
     let mut bytes = json.into_bytes();
     bytes.push(b'\n');
@@ -657,20 +749,25 @@ fn replace_structure(
     commands: &mut Commands,
     world: &mut VoxelWorld,
     material: &ChunkMaterial,
+    structures: &MeshStructures,
     structure: &Structure,
 ) -> Result<usize, String> {
-    for voxel in &structure.voxels {
-        if !voxel.pos.in_bounds() {
+    let positions: Vec<_> = structure.voxels.iter().map(|voxel| voxel.pos)
+        .chain(structure.meshes.iter().map(|mesh| mesh.pos))
+        .collect();
+
+    for &pos in &positions {
+        if !pos.in_bounds() {
             return Err(format!(
                 "Voxel {} is outside the supported vertical range 0..{}",
-                voxel.pos,
+                pos,
                 CHUNK_HEIGHT - 1,
             ));
         }
     }
 
-    for voxel in &structure.voxels {
-        let chunk = voxel.pos.chunk_coord();
+    for &pos in &positions {
+        let chunk = pos.chunk_coord();
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let coord = ChunkCoord::new(chunk.x + dx, chunk.z + dz);
@@ -679,6 +776,14 @@ fn replace_structure(
                 }
             }
         }
+    }
+
+    let origins: Vec<_> = world.chunks.values()
+        .flat_map(|chunk| &chunk.meshes)
+        .map(|instance| instance.origin)
+        .collect();
+    for origin in origins {
+        world.remove_mesh(commands, structures, origin);
     }
 
     for chunk_coord in world.chunks.keys().copied().collect::<Vec<_>>() {
@@ -698,5 +803,15 @@ fn replace_structure(
         world.set_voxel(commands, voxel.pos, voxel.voxel.into());
     }
 
+    for mesh in &structure.meshes {
+        let id = structures.id(&mesh.mesh)
+            .ok_or_else(|| format!("Unknown mesh structure: {}", mesh.mesh))?;
+        if !world.place_mesh(commands, structures, id, mesh.pos, mesh.quarter_turns.unwrap_or(0)) {
+            return Err(format!("Mesh structure {} at {} overlaps with a voxel", mesh.mesh, mesh.pos));
+        }
+    }
+
     Ok(structure.voxels.len())
 }
+
+} // since22!

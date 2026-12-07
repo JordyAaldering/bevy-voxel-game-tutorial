@@ -9,6 +9,7 @@ mod game_view;
 mod inventory;
 mod light;
 mod marching;
+mod mesh_structure;
 mod meshdata;
 mod noise;
 mod ore;
@@ -34,6 +35,7 @@ use crate::{
     gamemode::*,
     inventory::*,
     light::*,
+    mesh_structure::*,
     meshdata::*,
     noise::*,
     ore::*,
@@ -83,6 +85,7 @@ mod voxel {
     /// | Air      | `000` |
     /// | Block    | `001` |
     /// | Terrain  | `010` |
+    /// | Occupied | `011` |
     ///
     /// The individual block and terrain types are defined as separate enums.
     /// Their discriminants are stored in the lower 13 bits, allowing them to
@@ -97,6 +100,9 @@ mod voxel {
     /// Most operations can work directly on the packed representation using
     /// bit masks, avoiding the need to unpack the value. The `unpack` method is
     /// provided for cases where the actual `BlockType` or `TerrainType` is needed.
+    ///
+    /// An occupied voxel is part of a mesh structure, such as a tree. It is invisible,
+    /// but solid, and its payload points to the origin of that structure.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
     #[derive(serde::Serialize, serde::Deserialize)]
@@ -110,6 +116,7 @@ mod voxel {
         Air,
         Block(BlockType),
         Terrain(TerrainType),
+        Occupied(crate::OriginOffset),
     }
 
     impl Into<VoxelType> for VoxelTypeItem {
@@ -118,6 +125,7 @@ mod voxel {
                 Self::Air => VoxelType::AIR,
                 Self::Block(block) => VoxelType::from_block(block),
                 Self::Terrain(terrain) => VoxelType::from_terrain(terrain),
+                Self::Occupied(offset) => VoxelType::occupied(offset),
             }
         }
     }
@@ -237,6 +245,7 @@ mod voxel {
         const DISCRIMINANT_AIR: u16 = 0b000 << 13;
         const DISCRIMINANT_BLOCK: u16 = 0b001 << 13;
         const DISCRIMINANT_TERRAIN: u16 = 0b010 << 13;
+        const DISCRIMINANT_OCCUPIED: u16 = 0b011 << 13;
 
         pub const AIR: Self = Self(Self::DISCRIMINANT_AIR);
 
@@ -248,8 +257,12 @@ mod voxel {
             Self(Self::DISCRIMINANT_TERRAIN | (terrain as u16))
         }
 
+        pub const fn occupied(offset: crate::OriginOffset) -> Self {
+            Self(Self::DISCRIMINANT_OCCUPIED | offset.to_bits())
+        }
+
         pub const fn is_transparent(self) -> bool {
-            self.is_air()
+            self.is_air() || self.is_occupied()
         }
 
         pub const fn is_solid(self) -> bool {
@@ -266,6 +279,19 @@ mod voxel {
 
         pub const fn is_terrain(self) -> bool {
             (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_TERRAIN
+        }
+
+        pub const fn is_occupied(self) -> bool {
+            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_OCCUPIED
+        }
+
+        /// Where to find the origin of the mesh structure that occupies this voxel.
+        pub const fn origin_offset(self) -> Option<crate::OriginOffset> {
+            if self.is_occupied() {
+                Some(crate::OriginOffset::from_bits(self.0 & Self::TYPE_MASK))
+            } else {
+                None
+            }
         }
 
         pub const fn is_block_id(self, id: BlockType) -> bool {
@@ -299,6 +325,7 @@ mod voxel {
                 Self::DISCRIMINANT_AIR => VoxelTypeItem::Air,
                 Self::DISCRIMINANT_BLOCK => VoxelTypeItem::Block(BlockType::try_from(payload)?),
                 Self::DISCRIMINANT_TERRAIN => VoxelTypeItem::Terrain(TerrainType::try_from(payload)?),
+                Self::DISCRIMINANT_OCCUPIED => VoxelTypeItem::Occupied(crate::OriginOffset::from_bits(payload)),
                 _ => return Err(format!("Invalid voxel discriminant: {discriminant:#X}")),
             })
         }
@@ -376,6 +403,7 @@ fn main() -> AppExit {
             CreativeInventoryPlugin,
             HotbarPlugin,
             SkyPlugin,
+            MeshStructurePlugin,
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))

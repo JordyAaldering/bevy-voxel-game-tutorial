@@ -226,7 +226,7 @@ fn get_movement_input(
     input.crouch = keyboard.pressed(KeyCode::ShiftLeft);
 }
 
-#[cfg(since08)]
+#[cfg(all(since08, until21))]
 fn draw_selected_voxel(
     mut gizmos: Gizmos,
     world: Res<crate::VoxelWorld>,
@@ -294,7 +294,7 @@ fn break_place_block(
     }
 }
 
-#[cfg(since20)]
+#[cfg(all(since20, until21))]
 fn break_place_block(
     mut commands: Commands,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -341,5 +341,131 @@ fn break_place_block(
                 world.set_voxel(&mut commands, neighbor, voxel_type);
             }
         }
+    }
+}
+
+/// Whether the voxel ray of [`crate::MeshPicker::find_target`] stops at `pos`.
+/// Occupied voxels are skipped; the mesh inside them is hit precisely instead.
+#[cfg(since22)]
+fn is_target(world: &crate::VoxelWorld, air: &crate::ExplicitAirBlocks, pos: crate::WorldCoord) -> bool {
+    world.get_voxel(pos).is_some_and(|voxel| voxel.is_solid() && !voxel.is_occupied())
+        || air.coords.contains(&pos)
+}
+
+#[cfg(since22)]
+fn draw_selected_voxel(
+    mut gizmos: Gizmos,
+    world: Res<crate::VoxelWorld>,
+    air: Res<crate::ExplicitAirBlocks>,
+    structures: Res<crate::MeshStructures>,
+    mut picker: crate::MeshPicker,
+    camera: Single<&GlobalTransform, With<PlayerCamera>>,
+) {
+    let target = picker.find_target(
+        |pos| is_target(&world, &air, pos),
+        camera.translation(),
+        camera.forward(),
+        INTERACTION_DISTANCE,
+    );
+
+    match target {
+        Some(crate::WorldHit::Voxel(crate::VoxelHit { coord, direction })) => {
+            let origin = coord.position();
+            let vertices = crate::meshdata::quad_vertices(direction, origin);
+
+            gizmos.line(vertices[0], vertices[1], Color::WHITE);
+            gizmos.line(vertices[1], vertices[3], Color::WHITE);
+            gizmos.line(vertices[3], vertices[2], Color::WHITE);
+            gizmos.line(vertices[2], vertices[0], Color::WHITE);
+        }
+        // Outline the voxels that the mesh structure occupies
+        Some(crate::WorldHit::Mesh(origin)) => {
+            let Some(instance) = world.mesh_instance(origin) else {
+                return;
+            };
+            let Some(id) = structures.id(&instance.mesh) else {
+                return;
+            };
+            for offset in structures[id].footprint(instance.quarter_turns) {
+                let center = (origin + offset).position() + Vec3::splat(0.5);
+                gizmos.cube(Transform::from_translation(center), Color::WHITE);
+            }
+        }
+        None => {}
+    }
+}
+
+#[cfg(since22)]
+fn break_place_block(
+    mut commands: Commands,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut world: ResMut<crate::VoxelWorld>,
+    camera: Single<&GlobalTransform, With<PlayerCamera>>,
+    hotbar: Res<crate::Hotbar>,
+    mut air: ResMut<crate::ExplicitAirBlocks>,
+    structures: Res<crate::MeshStructures>,
+    mut picker: crate::MeshPicker,
+) {
+    let do_break = mouse.just_pressed(MouseButton::Left);
+    let do_place = mouse.just_pressed(MouseButton::Right);
+    if !(do_break || do_place) {
+        return;
+    }
+
+    let origin = camera.translation();
+    let look = camera.forward();
+
+    let target = picker.find_target(
+        |pos| is_target(&world, &air, pos),
+        origin,
+        look,
+        INTERACTION_DISTANCE,
+    );
+
+    match target {
+        Some(crate::WorldHit::Mesh(origin)) => {
+            trace!("Hit mesh structure at {:?}", origin);
+            if do_break {
+                world.remove_mesh(&mut commands, &structures, origin);
+            }
+        }
+        Some(crate::WorldHit::Voxel(crate::VoxelHit { coord, direction })) => {
+            trace!("Hit {:?} at {:?}", coord, direction);
+            if do_break {
+                if air.enabled && !air.coords.remove(&coord) && world.is_solid(coord) {
+                    air.coords.insert(coord);
+                }
+
+                world.set_voxel(&mut commands, coord, crate::VoxelType::AIR);
+                return;
+            }
+
+            // The ray passes through occupied voxels, so the neighbor is not necessarily air
+            let neighbor = coord + direction;
+            if !world.get_voxel(neighbor).is_some_and(crate::VoxelType::is_air) {
+                return;
+            }
+
+            match hotbar.selected() {
+                crate::InventoryItem::Voxel(item) => {
+                    let voxel_type: crate::VoxelType = item.into();
+
+                    if air.enabled {
+                        if voxel_type.is_air() {
+                            air.coords.insert(neighbor);
+                        } else {
+                            air.coords.remove(&neighbor);
+                        }
+                    }
+
+                    world.set_voxel(&mut commands, neighbor, voxel_type);
+                }
+                crate::InventoryItem::Mesh(id) => {
+                    let quarter_turns = crate::quarter_turns_facing(*look);
+                    world.place_mesh(&mut commands, &structures, id, neighbor, quarter_turns);
+                }
+            }
+        }
+        None => {}
     }
 }

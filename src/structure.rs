@@ -103,6 +103,24 @@ pub struct PlacedStructure {
 pub struct Structure {
     /// Offset-from-origin voxels. Positions not listed are left untouched.
     pub voxels: Vec<StructureVoxel>,
+    /// Mesh structures that are part of this structure.
+    #[cfg(since22)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<StructureMesh>,
+}
+
+/// A mesh structure inside a voxel structure.
+/// Its variant, and a random rotation, depend on where the structure ends up in the world.
+#[cfg(since22)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct StructureMesh {
+    /// Offset of the mesh's origin, relative to the structure origin.
+    pub pos: WorldCoord,
+    /// Key of the mesh structure in `assets/meshes.json`.
+    pub mesh: String,
+    /// Multiples of 90 degrees, for meshes with a fixed rotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quarter_turns: Option<u8>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]

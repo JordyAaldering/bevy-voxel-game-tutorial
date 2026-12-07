@@ -66,6 +66,9 @@ pub struct ChunkData {
     #[cfg(since23)]
     #[wincode(skip)]
     pub light_version: u32,
+    /// The mesh structures whose origin lies in this chunk.
+    #[cfg(since22)]
+    pub meshes: Vec<MeshInstance>,
 }
 
 #[cfg(since08)]
@@ -131,6 +134,8 @@ impl ChunkData {
             light: None,
             #[cfg(since23)]
             light_version: 0,
+            #[cfg(since22)]
+            meshes: Vec::new(),
         }
     }
 

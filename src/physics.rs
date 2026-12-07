@@ -228,9 +228,16 @@ fn blocks_movement(world: &VoxelWorld, pos: WorldCoord) -> bool {
 }
 
 /// Treats blocks and unavailable voxels as obstacles; terrain is resolved separately.
-#[cfg(since19)]
+#[cfg(all(since19, until21))]
 fn blocks_movement(world: &VoxelWorld, pos: WorldCoord) -> bool {
     world.get_voxel(pos).is_none_or(|v| v.is_block())
+}
+
+/// Treats blocks, voxels occupied by a mesh structure, and unavailable voxels as obstacles;
+/// terrain is resolved separately.
+#[cfg(since22)]
+fn blocks_movement(world: &VoxelWorld, pos: WorldCoord) -> bool {
+    world.get_voxel(pos).is_none_or(|v| v.is_block() || v.is_occupied())
 }
 
 /// Resolves an axis movement against sampled terrain triangles, including slope overlaps.

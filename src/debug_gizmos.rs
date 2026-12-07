@@ -19,6 +19,9 @@ pub struct DebugGizmosPlugin {
     /// Whether the chunk spawn radius is drawn around the player.
     #[default(true)]
     pub chunk_spawn_radius: bool,
+    /// Whether voxels occupied by mesh structures are shown, with a line to their origin.
+    #[cfg(since22)]
+    pub occupied: bool,
 }
 
 #[cfg(since12)]
@@ -29,6 +32,9 @@ struct DebugGizmos {
     chunk_borders: bool,
     #[inspector()]
     chunk_spawn_radius: bool,
+    #[cfg(since22)]
+    #[inspector()]
+    occupied: bool,
 }
 
 impl Plugin for DebugGizmosPlugin {
@@ -46,10 +52,14 @@ impl Plugin for DebugGizmosPlugin {
             .insert_resource(DebugGizmos {
                 chunk_borders: self.chunk_borders,
                 chunk_spawn_radius: self.chunk_spawn_radius,
+                #[cfg(since22)]
+                occupied: self.occupied,
             })
             .add_systems(Update, (
                 draw_chunk_borders,
                 draw_chunk_spawn_radius,
+                #[cfg(since22)]
+                draw_occupied_voxels,
             ));
     }
 }
@@ -143,4 +153,41 @@ fn chunk_radius_boundary(
         let point = center_2d + direction * inside;
         vec3(point.x, center.y + 0.1, point.y)
     })
+}
+
+/// Draws the occupied voxels in the chunks around the player, and a line from each to its origin.
+#[cfg(since22)]
+fn draw_occupied_voxels(
+    settings: Res<DebugGizmos>,
+    world: Res<VoxelWorld>,
+    player: Single<&Transform, With<Player>>,
+    mut gizmos: Gizmos,
+) {
+    if !settings.occupied {
+        return;
+    }
+
+    let center = ChunkCoord::from_position(player.translation.x, player.translation.z);
+    for dz in -1..=1 {
+        for dx in -1..=1 {
+            let coord = ChunkCoord::new(center.x + dx, center.z + dz);
+            let Some(chunk) = world.get_chunk(coord) else {
+                continue;
+            };
+
+            for (pos, voxel) in chunk.iter() {
+                let Some(offset) = voxel.origin_offset() else {
+                    continue;
+                };
+                let cell = WorldCoord::from(coord, pos);
+                let position = cell.position() + Vec3::splat(0.5);
+                gizmos.cube(
+                    Transform::from_translation(position).with_scale(Vec3::splat(0.9)),
+                    Color::srgb(1.0, 0.5, 0.0),
+                );
+                let origin = offset.origin(cell).position() + Vec3::splat(0.5);
+                gizmos.line(position, origin, Color::srgb(1.0, 0.0, 1.0));
+            }
+        }
+    }
 }

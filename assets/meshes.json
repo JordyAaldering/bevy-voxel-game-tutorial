@@ -1,0 +1,24 @@
+{
+  "oak": {
+    "name": "Oak",
+    "preview": "kenney-survival-kit/Previews/tree.png",
+    "variants": [
+      "kenney-survival-kit/Models/tree.glb",
+      "kenney-survival-kit/Models/tree-tall.glb"
+    ],
+    "scale": 3.0,
+    "rotation": "random",
+    "voxels": [[0, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0]]
+  },
+  "spruce": {
+    "name": "Spruce",
+    "preview": "kenney-survival-kit/Previews/tree-autumn.png",
+    "variants": [
+      "kenney-survival-kit/Models/tree-autumn.glb",
+      "kenney-survival-kit/Models/tree-autumn-tall.glb"
+    ],
+    "scale": 3.0,
+    "rotation": "random",
+    "voxels": [[0, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0]]
+  }
+}

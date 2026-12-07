@@ -8,6 +8,7 @@ use bevy::math::{Vec3, vec3};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(from = "[i32; 3]", into = "[i32; 3]")]
+#[cfg_attr(since22, derive(wincode::SchemaWrite, wincode::SchemaRead))]
 pub struct WorldCoord {
     x: i32,
     y: i32,

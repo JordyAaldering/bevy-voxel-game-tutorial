@@ -1112,6 +1112,7 @@ fn poll_chunk_generation_tasks(
     voxel_meshes: Query<&Mesh3d, With<VoxelMesh>>,
     terrain_meshes: Query<&Mesh3d, With<TerrainMesh>>,
     material: Res<ChunkMaterial>,
+    #[cfg(since22)] mesh_structures: Res<MeshStructures>,
 ) -> Result<(), BevyError> {
     for (entity, chunk, mut task, chunk_meshes) in &mut tasks {
         let Some(result) = block_on(future::poll_once(&mut task.0)) else {
@@ -1148,10 +1149,29 @@ fn poll_chunk_generation_tasks(
                                 let structure = structures.structures.get(name).ok_or_else(|| {
                                     BevyError::error(format!("Unknown voxel structure: {name}"))
                                 })?;
+                                #[cfg(until21)]
                                 world.place_structure(structure, origin.origin);
+                                #[cfg(since22)]
+                                world.place_structure(&mut commands, &mesh_structures, structure, origin.origin)
+                                    .map_err(BevyError::error)?;
                             }
+                            #[cfg(until21)]
                             StructureAsset::Mesh(name) => {
                                 warn!("Cannot place mesh structure {name} yet");
+                            }
+                            #[cfg(since22)]
+                            StructureAsset::Mesh(name) => {
+                                let id = mesh_structures.id(name).ok_or_else(|| {
+                                    BevyError::error(format!("Unknown mesh structure: {name}"))
+                                })?;
+                                // A fixed rotation is chosen by whoever places it, which a biome cannot do
+                                if mesh_structures[id].rotation == MeshRotation::Fixed {
+                                    return Err(BevyError::error(format!(
+                                        "Mesh structure {name} has a fixed rotation, so it can only be placed as part of a structure",
+                                    )));
+                                }
+                                // Silently skipped if something is already in the way
+                                world.place_mesh(&mut commands, &mesh_structures, id, origin.origin, 0);
                             }
                         }
                     }
@@ -1480,7 +1500,7 @@ impl VoxelWorld {
 
     /// Writes the structure into the world, without triggering remeshes.
     /// Structures cannot extend further than one chunk away from their origin.
-    #[cfg(since19)]
+    #[cfg(all(since19, until21))]
     fn place_structure(&mut self, structure: &Structure, origin: WorldCoord) {
         for voxel in &structure.voxels {
             let coord = origin + voxel.pos;
@@ -1495,5 +1515,39 @@ impl VoxelWorld {
             let voxel_type: VoxelType = voxel.voxel.into();
             chunk[local] = voxel_type;
         }
+    }
+
+    /// Writes the structure into the world, without triggering remeshes.
+    /// Structures cannot extend further than one chunk away from their origin.
+    /// Voxels occupied by a mesh structure are left alone, so it is never cut in half.
+    #[cfg(since22)]
+    pub fn place_structure(
+        &mut self,
+        commands: &mut Commands,
+        mesh_structures: &MeshStructures,
+        structure: &Structure,
+        origin: WorldCoord,
+    ) -> Result<(), String> {
+        for voxel in &structure.voxels {
+            let coord = origin + voxel.pos;
+            if !coord.in_bounds() {
+                continue;
+            }
+
+            let chunk = self.chunks.get_mut(&coord.chunk_coord())
+                .expect("Structure generation requires all neighboring chunk data");
+            let chunk = Arc::make_mut(chunk);
+            let local = coord.local_coord();
+            if !chunk[local].is_occupied() {
+                chunk[local] = voxel.voxel.into();
+            }
+        }
+
+        for mesh in &structure.meshes {
+            let id = mesh_structures.id(&mesh.mesh)
+                .ok_or_else(|| format!("Unknown mesh structure: {}", mesh.mesh))?;
+            self.place_mesh(commands, mesh_structures, id, origin + mesh.pos, mesh.quarter_turns.unwrap_or(0));
+        }
+        Ok(())
     }
 }

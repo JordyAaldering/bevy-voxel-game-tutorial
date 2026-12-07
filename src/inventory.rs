@@ -10,6 +10,8 @@ use crate::{
     game_view_captured,
     VoxelAtlasAssets,
 };
+#[cfg(since22)]
+use crate::{MeshId, MeshStructures};
 
 use better_default::Default;
 use bevy::{
@@ -22,6 +24,25 @@ use bevy::{
 };
 
 const INVENTORY_POINTER: PointerId = PointerId::Custom(Uuid::from_u128(0x513fdb1910924cd3b8855f7cd53a1841));
+
+/// Something that can be held in the inventory.
+#[cfg(until21)]
+pub type InventoryItem = VoxelTypeItem;
+
+/// Something that can be held in the inventory.
+#[cfg(since22)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InventoryItem {
+    Voxel(VoxelTypeItem),
+    Mesh(MeshId),
+}
+
+#[cfg(since22)]
+impl From<VoxelTypeItem> for InventoryItem {
+    fn from(item: VoxelTypeItem) -> Self {
+        Self::Voxel(item)
+    }
+}
 
 pub struct CreativeInventoryPlugin;
 
@@ -45,13 +66,13 @@ struct CreativeInventoryRoot;
 struct InventoryGrid;
 
 #[derive(Default, Resource)]
-pub struct HeldInventoryItem(pub Option<VoxelTypeItem>);
+pub struct HeldInventoryItem(pub Option<InventoryItem>);
 
 #[derive(Clone, Default, Component)]
-struct CreativeInventoryItem(#[default(VoxelTypeItem::Air)] VoxelTypeItem);
+struct CreativeInventoryItem(#[default(InventoryItem::from(VoxelTypeItem::Air))] InventoryItem);
 
 #[derive(Clone, Default, Component)]
-struct CreativeInventoryIcon(#[default(VoxelTypeItem::Air)] VoxelTypeItem);
+struct CreativeInventoryIcon(#[default(InventoryItem::from(VoxelTypeItem::Air))] InventoryItem);
 
 #[derive(Clone, Default, Component)]
 struct CursorItemPreview;
@@ -88,19 +109,27 @@ fn spawn_creative_inventory(
     atlas: Res<VoxelAtlasAssets>,
     settings: Res<CreativeInventorySettings>,
     camera: Single<Entity, With<PlayerCamera>>,
+    #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
-    let mut items: Vec<_> = BlockType::ALL
+    let mut items: Vec<InventoryItem> = BlockType::ALL
         .into_iter()
         .map(VoxelTypeItem::Block)
         .chain(TerrainType::ALL.into_iter().map(VoxelTypeItem::Terrain))
+        .map(InventoryItem::from)
         .collect();
     if settings.show_air {
-        items.insert(0, VoxelTypeItem::Air);
+        items.insert(0, VoxelTypeItem::Air.into());
     }
+    #[cfg(since22)]
+    items.extend(meshes.ids().map(InventoryItem::Mesh));
 
     let item_scenes: Vec<Box<dyn Scene>> = items
         .into_iter()
-        .map(|item| inventory_item(item, &atlas))
+        .map(|item| inventory_item(
+            item,
+            &atlas,
+            #[cfg(since22)] &meshes,
+        ))
         .collect();
     let camera_entity = *camera;
     let preview_image = atlas.image.clone();
@@ -182,13 +211,16 @@ fn spawn_creative_inventory(
 }
 
 fn inventory_item(
-    item: VoxelTypeItem,
+    item: InventoryItem,
     atlas: &VoxelAtlasAssets,
+    #[cfg(since22)] meshes: &MeshStructures,
 ) -> Box<dyn Scene> {
+    #[cfg(until21)]
+    let name = voxel_item_name(item);
+    #[cfg(since22)]
     let name = match item {
-        VoxelTypeItem::Block(block) => format!("{block:?}"),
-        VoxelTypeItem::Terrain(terrain) => format!("{terrain:?}"),
-        VoxelTypeItem::Air => "Air".into(),
+        InventoryItem::Voxel(voxel) => voxel_item_name(voxel),
+        InventoryItem::Mesh(id) => meshes[id].name.clone(),
     };
     let image = atlas.image.clone();
     Box::new(bsn! {
@@ -216,6 +248,16 @@ fn inventory_item(
             Pickable::IGNORE
         ]
     })
+}
+
+fn voxel_item_name(item: VoxelTypeItem) -> String {
+    match item {
+        VoxelTypeItem::Block(block) => format!("{block:?}"),
+        VoxelTypeItem::Terrain(terrain) => format!("{terrain:?}"),
+        VoxelTypeItem::Air => "Air".into(),
+        #[cfg(since22)]
+        VoxelTypeItem::Occupied(_) => "Occupied".into(),
+    }
 }
 
 fn on_inventory_item_clicked(
@@ -348,6 +390,7 @@ fn update_cursor_preview(
     voxel_atlas: Res<SharedVoxelAtlas>,
     asset_server: Res<AssetServer>,
     preview: Single<(&mut Node, &mut ImageNode), With<CursorItemPreview>>,
+    #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
     let (mut node, mut image) = preview.into_inner();
 
@@ -364,7 +407,13 @@ fn update_cursor_preview(
     node.display = Display::Flex;
     node.left = px(position.x + 16.0);
     node.top = px(position.y + 16.0);
-    *image = inventory_icon(item, &atlas, &voxel_atlas, &asset_server);
+    *image = inventory_icon(
+        item,
+        &atlas,
+        &voxel_atlas,
+        &asset_server,
+        #[cfg(since22)] &meshes,
+    );
 }
 
 fn toggle_creative_inventory(
@@ -448,7 +497,7 @@ impl Plugin for HotbarPlugin {
 
 #[derive(Resource)]
 pub struct Hotbar {
-    slots: [VoxelTypeItem; 10],
+    slots: [InventoryItem; 10],
     selected: usize,
 }
 
@@ -478,14 +527,14 @@ impl Default for Hotbar {
                 VoxelTypeItem::Block(BlockType::BrickGrey),
                 VoxelTypeItem::Block(BlockType::CottonBlue),
                 VoxelTypeItem::Block(BlockType::Glass),
-            ],
+            ].map(InventoryItem::from),
             selected: 0,
         }
     }
 }
 
 impl Hotbar {
-    pub fn selected(&self) -> VoxelTypeItem {
+    pub fn selected(&self) -> InventoryItem {
         self.slots[self.selected]
     }
 }
@@ -556,18 +605,32 @@ fn populate_inventory_icons(
     voxel_atlas: Res<SharedVoxelAtlas>,
     asset_server: Res<AssetServer>,
     mut icons: Query<(&CreativeInventoryIcon, &mut ImageNode)>,
+    #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
     for (icon, mut image) in &mut icons {
-        *image = inventory_icon(icon.0, &atlas, &voxel_atlas, &asset_server);
+        *image = inventory_icon(
+            icon.0,
+            &atlas,
+            &voxel_atlas,
+            &asset_server,
+            #[cfg(since22)] &meshes,
+        );
     }
 }
 
 fn inventory_icon(
-    item: VoxelTypeItem,
+    item: InventoryItem,
     atlas: &VoxelAtlasAssets,
     voxel_atlas: &SharedVoxelAtlas,
     asset_server: &AssetServer,
+    #[cfg(since22)] meshes: &MeshStructures,
 ) -> ImageNode {
+    #[cfg(since22)]
+    let item = match item {
+        InventoryItem::Voxel(item) => item,
+        InventoryItem::Mesh(id) => return ImageNode::new(meshes[id].preview_image.clone()),
+    };
+
     if item == VoxelTypeItem::Air {
         ImageNode::new(asset_server.load("items/air.png"))
     } else {
@@ -605,13 +668,20 @@ fn update_hotbar_icons(
     voxel_atlas: Res<SharedVoxelAtlas>,
     asset_server: Res<AssetServer>,
     mut icons: Query<(&HotbarIcon, &mut ImageNode)>,
+    #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
     if !hotbar.is_changed() {
         return;
     }
 
     for (icon, mut image) in &mut icons {
-        *image = inventory_icon(hotbar.slots[icon.index], &atlas, &voxel_atlas, &asset_server);
+        *image = inventory_icon(
+            hotbar.slots[icon.index],
+            &atlas,
+            &voxel_atlas,
+            &asset_server,
+            #[cfg(since22)] &meshes,
+        );
     }
 }
 

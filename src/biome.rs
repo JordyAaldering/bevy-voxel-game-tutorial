@@ -294,11 +294,22 @@ impl Default for WorldConfig {
                     },
                     #[cfg(until20)]
                     tree_density: 0.004,
-                    #[cfg(since21)]
+                    #[cfg(only21)]
                     structures: vec![StructurePlacement {
                         asset: StructureAsset::Voxel("house".into()),
                         placement: StructurePlacementStrategy::Density(0.0001),
                     }],
+                    #[cfg(since22)]
+                    structures: vec![
+                        StructurePlacement {
+                            asset: StructureAsset::Voxel("house".into()),
+                            placement: StructurePlacementStrategy::Density(0.0001),
+                        },
+                        StructurePlacement {
+                            asset: StructureAsset::Mesh("oak".into()),
+                            placement: StructurePlacementStrategy::Density(0.004),
+                        },
+                    ],
                 },
                 Biome {
                     name: "desert".into(),
@@ -347,8 +358,13 @@ impl Default for WorldConfig {
                     },
                     #[cfg(until20)]
                     tree_density: 0.0005,
-                    #[cfg(since21)]
+                    #[cfg(only21)]
                     structures: vec![],
+                    #[cfg(since22)]
+                    structures: vec![StructurePlacement {
+                        asset: StructureAsset::Mesh("spruce".into()),
+                        placement: StructurePlacementStrategy::Density(0.0005),
+                    }],
                 },
             ],
         }
@@ -356,7 +372,7 @@ impl Default for WorldConfig {
 }
 
 /// Deterministic pseudo-random value in `[0, 1)` for a column, independent of generation order.
-fn hash01(seed: i32, x: i32, z: i32, salt: u64) -> f32 {
+pub fn hash01(seed: i32, x: i32, z: i32, salt: u64) -> f32 {
     let position = (x as u32 as u64) << 32 | z as u32 as u64;
     let mut h = (seed as i64 as u64) ^ salt ^ position.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     h ^= h >> 30;

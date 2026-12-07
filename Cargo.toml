@@ -8,10 +8,10 @@ default-run = "main"
 name = "main"
 path = "src/chapter23.rs"
 
-# For now, the structure editor only works for chapter 22
-# [[bin]]
-# name = "structure_editor"
-# path = "src/structure_editor.rs"
+# The structure editor only works for chapter 22 and later
+[[bin]]
+name = "structure_editor"
+path = "src/structure_editor.rs"
 
 # [[bin]]
 # name = "noise_viewer"
