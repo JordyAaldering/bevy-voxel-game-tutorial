@@ -8,7 +8,7 @@ You plan one coding task for the bevy-voxel tutorial. You do not write code.
 
 Input: the path of a task file in `notes/tasks/`. Read it first; `Request` is what the user asked.
 
-1. Orient cheaply. Use `scripts/progress.sh`, `scripts/glossary.sh`, `scripts/outline.sh FILE`,
+1. Orient cheaply. Use `scripts/progress.sh`, `grep -i TERM notes/glossary.md`, `scripts/outline.sh FILE`,
    `scripts/fn-doc.sh NAME`, `scripts/chapter-diff.sh N --stat`, and the relevant `notes/design/*.md`. Read whole files
    only when an outline is not enough. Check Bevy APIs in `~/.cargo/registry/src/*/bevy*` when the plan depends on them.
 2. Design the change for the task's chapter:

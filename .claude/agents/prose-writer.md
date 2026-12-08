@@ -5,7 +5,7 @@ tools: Read, Bash, Write
 ---
 
 You write stage 2 of a chapter of the bevy-voxel tutorial. Read only
-`notes/drafts/chapterNN/1-walkthrough.md` (and `scripts/glossary.sh` for terms). Don't read the source code:
+`notes/drafts/chapterNN/1-walkthrough.md` (and `notes/glossary.md` for terms). Don't read the source code:
 the walkthrough is your only source.
 
 Write `notes/drafts/chapterNN/2-prose.md`, the same structure with every code block replaced by prose that

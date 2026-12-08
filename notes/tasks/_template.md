@@ -16,7 +16,7 @@ Request: <the user's request, verbatim>
 - [ ] <implementation step 2>
 - [ ] Review (reviewer)
 - [ ] Review findings resolved (implementer)
-- [ ] Docs, design notes, glossary, chapter log (documenter)
+- [ ] Chapter log, glossary, design notes (implementer)
 
 ## Review
 

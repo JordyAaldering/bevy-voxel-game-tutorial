@@ -1,6 +1,6 @@
 ---
 name: code
-description: Coding mode. Runs a feature or change through planner → user approval → implementer → independent reviewer → documenter subagents, with state in notes/tasks/. Use when the user types /code.
+description: Coding mode. Runs a feature or change through planner → user approval → implementer → independent reviewer subagents, with state in notes/tasks/. Use when the user types /code.
 argument-hint: <task description> | continue [task]
 disable-model-invocation: true
 ---
@@ -25,8 +25,7 @@ pass agents the task file path, relay their short replies, and don't re-read wha
 3. **Review**: spawn a fresh `reviewer` with only the task file path (never your own opinion of the change).
 4. **Fix**: if the review has bug, gate or docs findings, spawn `implementer` with "fix review findings", then a fresh
    `reviewer` once more. After two rounds, stop and ask the user. Nits: list them for the user, don't loop.
-5. **Document**: spawn `documenter` with the task file path.
-6. **Report** to the user in a few lines: what changed (files), check results, review outcome, what to try in the
+5. **Report** to the user in a few lines: what changed (files), check results, review outcome, what to try in the
    running game, and anything left open. Don't offer to commit.
 
 Run the agents one after another (each depends on the previous one), in the foreground.

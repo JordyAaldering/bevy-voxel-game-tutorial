@@ -1,6 +1,6 @@
 # Glossary
 
-Terms used in the code, the chapters and these notes. One entry per line, so `scripts/glossary.sh TERM` can find it.
+Terms used in the code, the chapters and these notes. One entry per line, so `grep -i TERM notes/glossary.md` finds it.
 Format: `- **Term** (where, since chapter): definition.` Keep entries to one or two sentences; link a design note for more.
 
 ## World and coordinates
@@ -28,7 +28,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 
 ## Generation
 
-- **Generation phase** (`chunk/phase.rs`, ch13): the stage a chunk is in: Height → Ores → Caves → Structures → Lighting → Mesh → Done. See `notes/design/chunk-generation.md`.
+- **Generation phase** (`chunk/phase.rs`, ch13): the stage a chunk is in: Height → Ores → Caves → Structures → Lighting → Mesh → Done.
 - **NeighborRequirement** (`chunk/phase.rs`, ch13): which neighbors must have reached a phase before a chunk may run it (`NONE` or `SQUARE_1`).
 - **NeedsGenerationCheck** (`chunk/phase.rs`, ch13): marker for chunks whose phase may be able to advance.
 - **ChunkGenerationTask** (`chunk/phase.rs`, ch13): component holding the async task of the phase being run.
@@ -40,7 +40,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **Ore / caves** (`ore.rs`, ch17): ores placed by height range and rarity; caves carved by noise.
 - **GPU noise** (`noise/gpu.rs`, ch18): noise evaluated in WESL compute shaders.
 - **Structure** (`structure.rs`, ch16/ch21): a voxel structure (tree, house) stamped into the world. `StructurePlacement` says where a biome places it; `PlacedStructure` is one placement.
-- **Mesh structure** (`mesh_structure.rs`, ch22): a glTF model placed in the voxel world (trees, workbench); defined in `assets/meshes.json`.
+- **Mesh structure** (`mesh_structure.rs`, ch22): a glTF model placed in the voxel world (trees, workbench); defined in `assets/meshes.json`. Loaded as glTF `WorldAsset` / `WorldAssetRoot` (Bevy 0.20 names for `Scene` / `SceneRoot`).
 - **Footprint** (ch22): the voxels a mesh structure occupies, relative to its origin.
 - **Variant** (ch22): one of several models of a mesh structure; all variants share the footprint.
 - **OriginOffset** (`mesh_structure.rs`, ch22): 4 bits per axis in an Occupied voxel pointing back to the structure's origin voxel.
@@ -54,7 +54,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **ChunkMaterial** (`voxel_world.rs`, ch05): the material shared by chunk meshes.
 - **ChunkLightMaterial** (`sky.rs`, ch23): `ExtendedMaterial` that applies baked light and `sun_intensity` (shader `assets/shaders/chunk_light.wesl`).
 - **Block light / sky light** (`light.rs`, ch23): light from emissive blocks and from the open sky, each 0..`MAX_LIGHT_LEVEL`, baked per vertex into `ATTRIBUTE_UV_1`.
-- **ChunkLight / LightMap** (`light.rs`, ch23): computed light levels of a chunk / one bit per voxel of the flood-fill area. See `notes/design/lighting.md`.
+- **ChunkLight / LightMap** (`light.rs`, ch23): computed light levels of a chunk / one bit per voxel of the flood-fill area.
 - **Light version** (`ChunkData`, ch23): counter bumped by `invalidate_light`; lighting tasks started for an older version are discarded.
 - **TimeOfDay** (`sky.rs`, ch23): resource driving the sun and `sun_intensity`.
 

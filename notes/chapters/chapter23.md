@@ -8,4 +8,3 @@ Brief record of what was built and why, in order. Input for writing mode; not th
 - `TimeOfDay` / `SkyPlugin` in `sky.rs` replace the `global_illumination()` scene.
 - Emissive blocks via `BlockType::light_level` in the chapter file.
 - Edits relight neighbours: `invalidate_light` + `light_version` to drop stale tasks.
-- 2026-12-07: "initial trees draft" commit; not yet logged here.

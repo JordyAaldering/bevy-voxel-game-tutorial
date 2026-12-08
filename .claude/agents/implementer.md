@@ -17,5 +17,8 @@ Input: the path of a task file in `notes/tasks/`, and optionally "fix review fin
    on new items (purpose, how it works, edge cases, performance); `cargo fmt` style.
 5. Verify: `scripts/check-chapters.sh` (active and previous chapter); add `--all` when you changed a shared signature
    or gate. Run `cargo test` when the plan names tests. Fix what fails.
-6. Append to `## Log`: what you did, deviations, and anything the user should try in the running game.
-7. Reply with at most 8 lines: steps done, check results (the one-line-per-chapter output), deviations.
+6. Record: 1–3 bullets in `notes/chapters/chapterNN.md` (what was built and why); new terms in
+   `notes/glossary.md`; decisions that matter beyond this chapter (not things the chapter text explains) in
+   `notes/design/*.md`. Tick those steps; set `Status: done` once the review is resolved.
+7. Append to `## Log`: what you did, deviations, and anything the user should try in the running game.
+8. Reply with at most 8 lines: steps done, check results (the one-line-per-chapter output), deviations.

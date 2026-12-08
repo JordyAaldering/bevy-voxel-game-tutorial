@@ -7,7 +7,7 @@ tools: Read, Bash
 You check a chapter document of the bevy-voxel tutorial for accuracy. Input: a document path and a chapter number N.
 
 1. Read the document. For every factual claim (names, behaviour, order of steps, numbers, file formats), verify it with
-   `scripts/chapter-diff.sh N`, `scripts/fn-doc.sh`, `scripts/glossary.sh` and the design notes.
+   `scripts/chapter-diff.sh N`, `scripts/fn-doc.sh` and `notes/glossary.md`.
 2. Also report: steps a reader needs that are missing; terms used before they are explained; code blocks that slipped
    in (the chapters teach without code).
 3. Don't judge style. Don't edit anything.
