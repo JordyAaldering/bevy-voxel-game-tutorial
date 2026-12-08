@@ -13,6 +13,9 @@ Input: the path of a task file in `notes/tasks/`. Read it first; `Request` is wh
    only when an outline is not enough. Check Bevy APIs in `~/.cargo/registry/src/*/bevy*` when the plan depends on them.
 2. Design the change for the task's chapter:
    - Logic goes in shared modules; the chapter file only wires it up.
+   - Plugins are standalone (only the plugin type `pub`); code others call is a plain module with `pub`/`pub(super)`
+     items, never `pub(crate)`. See `notes/design/plugins.md`. State the public surface of every new module.
+   - Refactors are retroactive: name the earliest affected chapter and the `docs/chapterNN.md` texts that change.
    - Old behaviour keeps working: `untilNN-1` / `sinceNN` pairs at the finest level that keeps the diff small.
    - The chapter diff should be small and teachable: one new idea, no unrelated cleanups.
 3. Write into the task file:

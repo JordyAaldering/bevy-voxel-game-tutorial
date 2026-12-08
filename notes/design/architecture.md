@@ -24,6 +24,8 @@ The chapter a module first appears in is in parentheses. Use `scripts/outline.sh
 - ch22 `mesh_structure.rs`, see `mesh-structures.md`.
 - ch23 `light.rs`, `sky.rs`, `assets/shaders/chunk_light.wesl`, see `lighting.md`.
 
+What may be public in a module or plugin: `plugins.md`.
+
 ## Bevy
 
 Bevy 0.20. APIs move fast between releases; check names against the sources in `~/.cargo/registry/src/*/bevy*-0.20*`

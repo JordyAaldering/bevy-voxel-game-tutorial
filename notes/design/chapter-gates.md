@@ -5,6 +5,11 @@
 The repository must build any past chapter by switching the bin path, and readers diff consecutive chapters to see
 what is new. So a change for chapter N must keep the behaviour of chapters < N and keep the diff of chapter N small.
 
+**Retroactive by default** (decided 2026-12-08). Refactors, and features that belong in an earlier chapter, are
+applied to every chapter from the earliest one they fit, not added under a new `sinceNN` for the current chapter.
+Code then looks clean from the chapter that introduces it, and the number of gates goes down. Past
+`docs/chapterNN.md` texts may need updating, so a plan lists which ones.
+
 ## Crate roots
 
 - `src/chapterNN.rs` (01–23) is each a complete `main` crate root with its own `mod ...;` list and

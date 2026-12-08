@@ -46,6 +46,9 @@ Read only the line ranges you need after `outline.sh`. Prefer a longer-running c
 ## Code conventions
 
 - `cargo fmt` (config in `rustfmt.toml`); the Stop hook formats and runs `cargo check`.
+- Plugins are standalone: only the plugin type is `pub`, everything else private. Code others must call is a plain
+  module (`pub` / `pub(super)` items), not a plugin. Never `pub(crate)`. Details: `notes/design/plugins.md`.
+- Refactors and features are applied retroactively, from the earliest chapter they fit (`chapter-gates.md`).
 - Doc comments on every non-trivial item: what it is for, how it works, who uses it, edge cases, performance notes.
   Keep them true when code changes; `scripts/fn-doc.sh` is how they are read.
 - Decisions that matter beyond one function go in `notes/design/*.md`; new terms go in `notes/glossary.md`.
