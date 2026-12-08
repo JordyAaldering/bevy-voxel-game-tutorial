@@ -12,3 +12,7 @@ Reader-facing explanation: `docs/chapter22.md`. This note keeps the decisions be
   `MeshStructureGroup` child of each chunk.
 - Picking: `MeshPicker` (`MeshRayCast`) runs before the voxel DDA. `InventoryItem` (Voxel | Mesh) replaced
   `VoxelTypeItem` in the inventory.
+- Files: `mesh_structure.rs` holds the data, the `VoxelWorld` API (`place_mesh`/`remove_mesh`) and the two markers
+  that connect the parts; `mesh_structure/scenes.rs` is `MeshStructurePlugin` (`load_mesh_assets`,
+  `sync_mesh_scenes`), which reacts to `NeedsMeshSync` and tags scenes with `PlacedMesh`;
+  `mesh_structure/picker.rs` holds `MeshPicker`/`WorldHit`, which read `PlacedMesh`; tests in `mesh_structure/tests.rs`.

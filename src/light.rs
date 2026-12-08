@@ -384,7 +384,8 @@ mod tests {
         let sky = map(|_, y, _| y >= 20);
         let levels = flood(&open, &BTreeMap::from([(MAX_LIGHT_LEVEL, sky)]));
 
-        assert_eq!(at(&levels, 5, 40, 5), 17);
+        // The top voxel, not a fixed height: the structure editor's chunks are lower than the game's
+        assert_eq!(at(&levels, 5, CHUNK_HEIGHT - 1, 5), 17);
         assert_eq!(at(&levels, 5, 20, 5), 17);
         assert_eq!(at(&levels, 5, 19, 5), 16);
         assert_eq!(at(&levels, 5, 15, 5), 12);

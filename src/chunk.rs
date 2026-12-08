@@ -37,7 +37,7 @@ pub struct TerrainMesh;
 /// Marker component for a chunk that needs to be remeshed.
 /// This is added when a chunk is modified, and removed when a mesh generation task is spawned.
 /// If a chunk is modified whilst its mesh is being generated, it will remain dirty and be remeshed again once the task is finished.
-#[cfg(since08)]
+#[cfg(all(since08, until12))]
 #[derive(Component)]
 #[component(storage = "SparseSet")]
 pub struct NeedsRemesh;
@@ -345,7 +345,7 @@ impl std::ops::IndexMut<VoxelCoord> for ChunkData {
 #[cfg(since14)]
 impl ChunkData {
     fn path(coord: ChunkCoord) -> PathBuf {
-        Path::new(SAVE_DIR).join(coord.filename())
+        save_dir().join(coord.filename())
     }
 
     pub fn save(&self) {

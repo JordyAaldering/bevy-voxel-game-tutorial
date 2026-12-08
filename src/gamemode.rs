@@ -24,8 +24,7 @@ pub enum GameMode {
 
 impl Plugin for GameModePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(self.starting_gamemode)
-            .add_systems(Update, (toggle_gamemode.run_if(crate::is_focused),));
+        app.insert_resource(self.starting_gamemode).add_systems(Update, (toggle_gamemode.run_if(crate::is_focused),));
     }
 }
 

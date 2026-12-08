@@ -4,17 +4,25 @@
 //! is an invisible *occupied* voxel that points back to the structure's origin.
 //! The chunk that contains the origin owns the [`MeshInstance`] and saves it.
 //! The rendered scenes are derived from that data, just like chunk meshes.
+//!
+//! Introduced in chapter 22. This root holds the data and the `VoxelWorld` API. `MeshStructurePlugin` (in `scenes`)
+//! spawns the scenes; it reacts to the [`NeedsMeshSync`] marker that `place_mesh`/`remove_mesh` insert, and tags each
+//! scene with [`PlacedMesh`], which the `picker` module reads.
 
 use crate::*;
 
 use std::{collections::BTreeMap, fs, sync::Arc};
 
-use bevy::{
-    ecs::system::SystemParam,
-    picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings},
-    prelude::*,
-};
+use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+
+mod picker;
+mod scenes;
+#[cfg(test)]
+mod tests;
+
+pub use picker::{MeshPicker, WorldHit};
+pub use scenes::MeshStructurePlugin;
 
 const VARIANT_SALT: u64 = 0x5641_5249_414E_54;
 const YAW_SALT: u64 = 0x5941_57;
@@ -59,6 +67,7 @@ impl OriginOffset {
         const fn axis(bits: u16) -> i8 {
             (((bits & 0xF) as u8) << 4) as i8 >> 4
         }
+
         Self {
             x: axis(bits),
             y: axis(bits >> 4),
@@ -116,6 +125,7 @@ impl MeshStructure {
             MeshRotation::Random => 0,
             MeshRotation::Fixed => quarter_turns % 4,
         };
+
         self.voxels.iter().map(move |&voxel| {
             let [mut x, y, mut z] = <[i32; 3]>::from(voxel);
             // Matches `Quat::from_rotation_y`, which turns +x towards -z
@@ -148,6 +158,7 @@ impl MeshStructure {
                 }
             }
         }
+
         Ok(())
     }
 }
@@ -311,20 +322,6 @@ impl VoxelWorld {
     }
 }
 
-pub struct MeshStructurePlugin;
-
-impl Plugin for MeshStructurePlugin {
-    fn build(&self, app: &mut App) {
-        app.insert_resource(MeshStructures::load().unwrap_or_else(|e| panic!("Failed to load mesh structures: {e}")))
-            .add_systems(PreStartup, load_mesh_assets)
-            .add_systems(PostUpdate, sync_mesh_scenes);
-    }
-}
-
-/// Chunk component that refers to the child entity grouping the scenes of its mesh structures.
-#[derive(Component)]
-pub struct MeshStructureGroup(pub Entity);
-
 /// The scene of a placed mesh structure.
 #[derive(Component)]
 pub struct PlacedMesh {
@@ -335,261 +332,3 @@ pub struct PlacedMesh {
 #[derive(Component)]
 #[component(storage = "SparseSet")]
 pub struct NeedsMeshSync;
-
-fn load_mesh_assets(mut structures: ResMut<MeshStructures>, asset_server: Res<AssetServer>) {
-    for structure in &mut structures.structures {
-        structure.scenes = structure
-            .variants
-            .iter()
-            .map(|path| asset_server.load(GltfAssetLabel::Scene(0).from_asset(path.clone())))
-            .collect();
-        structure.preview_image = asset_server.load(structure.preview.clone());
-    }
-}
-
-/// Spawns and despawns scenes so that they match the mesh instances of each chunk.
-/// Runs for new chunk entities, and chunks whose instances have changed.
-fn sync_mesh_scenes(
-    mut commands: Commands,
-    world: Res<VoxelWorld>,
-    structures: Res<MeshStructures>,
-    config: Res<WorldConfig>,
-    chunks: Query<(Entity, &Chunk, Option<&MeshStructureGroup>), Or<(Added<Chunk>, With<NeedsMeshSync>)>>,
-    children: Query<&Children>,
-    placed: Query<&PlacedMesh>,
-) {
-    for (entity, chunk, group) in &chunks {
-        commands.entity(entity).remove::<NeedsMeshSync>();
-        let Some(data) = world.get_chunk(chunk.coord) else {
-            continue;
-        };
-
-        let group = match group {
-            Some(group) => group.0,
-            None => {
-                let group = commands
-                    .spawn((Name::new("Mesh structures"), Transform::default(), Visibility::default(), ChildOf(entity)))
-                    .id();
-                commands.entity(entity).insert(MeshStructureGroup(group));
-                group
-            }
-        };
-
-        let spawned: Vec<_> = children
-            .get(group)
-            .into_iter()
-            .flatten()
-            .filter_map(|&child| placed.get(child).ok().map(|placed| (child, placed.origin)))
-            .collect();
-
-        for &(child, origin) in &spawned {
-            if !data.meshes.iter().any(|instance| instance.origin == origin) {
-                commands.entity(child).despawn();
-            }
-        }
-
-        for instance in &data.meshes {
-            if spawned.iter().any(|&(_, origin)| origin == instance.origin) {
-                continue;
-            }
-            let Some(id) = structures.id(&instance.mesh) else {
-                warn!("Unknown mesh structure {} at {}", instance.mesh, instance.origin);
-                continue;
-            };
-            let structure = &structures[id];
-            let (variant, rotation) = instance.variant_and_rotation(structure, config.seed);
-            // The model stands in the middle of the bottom of its origin voxel
-            let translation = instance.origin.position() - chunk.coord.position() + vec3(0.5, 0.0, 0.5);
-            commands.spawn((
-                Name::new(structure.name.clone()),
-                PlacedMesh {
-                    origin: instance.origin,
-                },
-                WorldAssetRoot(structure.scenes[variant].clone()),
-                Transform {
-                    translation,
-                    rotation,
-                    scale: Vec3::splat(structure.scale),
-                },
-                ChildOf(group),
-            ));
-        }
-    }
-}
-
-/// What the player is looking at.
-pub enum WorldHit {
-    Voxel(VoxelHit),
-    /// The origin of a mesh structure.
-    Mesh(WorldCoord),
-}
-
-/// Casts rays against the actual triangles of placed mesh structures.
-#[derive(SystemParam)]
-pub struct MeshPicker<'w, 's> {
-    ray_cast: MeshRayCast<'w, 's>,
-    placed: Query<'w, 's, &'static PlacedMesh>,
-    parents: Query<'w, 's, &'static ChildOf>,
-}
-
-impl MeshPicker<'_, '_> {
-    /// The origin of the closest mesh structure hit by the ray, and the distance to it.
-    pub fn cast(&mut self, origin: Vec3, look: Dir3, max_distance: f32) -> Option<(WorldCoord, f32)> {
-        let Self {
-            ray_cast,
-            placed,
-            parents,
-        } = self;
-        // The hit entity is a mesh deep inside the scene, so walk up to the placed structure
-        let owner = |mut entity: Entity| loop {
-            if let Ok(placed) = placed.get(entity) {
-                return Some(placed.origin);
-            }
-            entity = parents.get(entity).ok()?.parent();
-        };
-        let filter = |entity| owner(entity).is_some();
-        let settings = MeshRayCastSettings::default().with_filter(&filter);
-
-        let (entity, hit) = ray_cast.cast_ray(Ray3d::new(origin, look), &settings).first()?;
-        (hit.distance <= max_distance).then(|| (owner(*entity).unwrap(), hit.distance))
-    }
-
-    /// Finds the closest voxel or mesh structure along the ray.
-    /// The voxel ray skips occupied voxels, because the mesh inside them is hit precisely instead.
-    pub fn find_target(
-        &mut self,
-        is_solid: impl Fn(WorldCoord) -> bool,
-        origin: Vec3,
-        look: Dir3,
-        max_distance: f32,
-    ) -> Option<WorldHit> {
-        let mesh = self.cast(origin, look, max_distance);
-        let voxel_distance = mesh.map_or(max_distance, |(_, distance)| distance);
-        if let Some(hit) = find_voxel(is_solid, origin, look, voxel_distance) {
-            return Some(WorldHit::Voxel(hit));
-        }
-        mesh.map(|(origin, _)| WorldHit::Mesh(origin))
-    }
-}
-
-#[cfg(all(test, since22))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn origin_offset_survives_packing() {
-        for x in -8..=7 {
-            for y in -8..=7 {
-                for z in -8..=7 {
-                    let offset = OriginOffset::new(x, y, z).unwrap();
-                    assert!(offset.to_bits() < 1 << 12);
-                    assert_eq!(OriginOffset::from_bits(offset.to_bits()), offset);
-                    assert_eq!(VoxelType::occupied(offset).origin_offset(), Some(offset));
-                }
-            }
-        }
-        assert!(OriginOffset::new(8, 0, 0).is_none());
-        assert!(OriginOffset::new(0, -9, 0).is_none());
-    }
-
-    #[test]
-    fn occupied_voxels_are_solid_but_transparent() {
-        let voxel = VoxelType::occupied(OriginOffset::new(0, -3, 0).unwrap());
-        assert!(voxel.is_occupied() && voxel.is_solid() && voxel.is_transparent());
-        assert!(!voxel.is_block() && !voxel.is_terrain() && !voxel.is_air());
-        assert_eq!(VoxelType::from_block(BlockType::Log).origin_offset(), None);
-    }
-
-    #[test]
-    fn fixed_footprint_rotates_like_the_mesh() {
-        let structure = MeshStructure {
-            name: "bench".into(),
-            preview: String::new(),
-            variants: vec![String::new()],
-            scale: 1.0,
-            rotation: MeshRotation::Fixed,
-            voxels: vec![WorldCoord::new(1, 0, 0)],
-            scenes: Vec::new(),
-            preview_image: Handle::default(),
-        };
-        for quarter_turns in 0..4 {
-            let rotated = structure.footprint(quarter_turns).next().unwrap();
-            let expected = Quat::from_rotation_y(quarter_turns as f32 * std::f32::consts::FRAC_PI_2) * Vec3::X;
-            assert!(rotated.position().distance(expected) < 1e-5, "{quarter_turns}: {rotated} != {expected}");
-        }
-    }
-
-    #[test]
-    fn fixed_structures_face_the_player() {
-        // Looking towards -z, the front (+z) should stay as it is
-        assert_eq!(quarter_turns_facing(Vec3::NEG_Z), 0);
-        let look = Vec3::new(0.3, -0.2, 0.9);
-        let front = Quat::from_rotation_y(quarter_turns_facing(look) as f32 * std::f32::consts::FRAC_PI_2) * Vec3::Z;
-        assert!(front.dot(-look) > 0.0);
-    }
-
-    #[test]
-    fn placing_and_removing_keeps_voxels_and_instances_in_sync() {
-        use bevy::ecs::world::CommandQueue;
-
-        let structures = MeshStructures::load().unwrap();
-        let oak = structures.id("oak").unwrap();
-
-        let mut world = VoxelWorld::default();
-        for z in -1..=1 {
-            for x in -1..=1 {
-                let coord = ChunkCoord::new(x, z);
-                let mut chunk = ChunkData::new(coord, Entity::PLACEHOLDER);
-                chunk.generation_phase = ChunkGenerationPhase::Done;
-                world.chunks.insert(coord, Arc::new(chunk));
-            }
-        }
-        let ecs = World::new();
-        let mut queue = CommandQueue::default();
-        let mut commands = Commands::new(&mut queue, &ecs);
-
-        // On the corner of a chunk, the origin chunk is not the chunk of every voxel
-        let origin = WorldCoord::new(-1, 10, -1);
-        assert!(world.place_mesh(&mut commands, &structures, oak, origin, 0));
-        assert_eq!(world.mesh_instance(origin).unwrap().mesh, "oak");
-        for y in 10..14 {
-            assert_eq!(world.mesh_origin(WorldCoord::new(-1, y, -1)), Some(origin));
-        }
-        assert_eq!(world.mesh_origin(WorldCoord::new(-1, 14, -1)), None);
-
-        // The footprint is taken, so a second tree cannot be placed inside it
-        assert!(!world.place_mesh(&mut commands, &structures, oak, WorldCoord::new(-1, 12, -1), 0));
-
-        assert!(world.remove_mesh(&mut commands, &structures, origin));
-        assert!(world.mesh_instance(origin).is_none());
-        for y in 10..14 {
-            assert_eq!(world.get_voxel(WorldCoord::new(-1, y, -1)), Some(VoxelType::AIR));
-        }
-    }
-
-    #[test]
-    fn default_biomes_place_trees() {
-        let config = WorldConfig::default();
-        let mut trees = 0;
-        for chunk in 0..64 {
-            let coord = ChunkCoord::new(chunk % 8, chunk / 8);
-            for (index, column) in config.columns(coord).iter().enumerate() {
-                let x = coord.x * CHUNK_WIDTH as i32 + (index % CHUNK_WIDTH) as i32;
-                let z = coord.z * CHUNK_WIDTH as i32 + (index / CHUNK_WIDTH) as i32;
-                trees += config
-                    .placed_structures(column, x, z)
-                    .iter()
-                    .filter(|placed| matches!(placed.asset, StructureAsset::Mesh(_)))
-                    .count();
-            }
-        }
-        assert!(trees > 0);
-    }
-
-    #[test]
-    fn meshes_json_is_valid() {
-        let structures = MeshStructures::load().unwrap();
-        assert!(structures.id("oak").is_some());
-        assert!(structures.id("spruce").is_some());
-    }
-}

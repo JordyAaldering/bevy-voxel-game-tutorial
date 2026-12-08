@@ -29,29 +29,23 @@ the chapters it affects, so this blocks every other item.
 **With Claude:** `/code fix the known build failures of chapters 1–17 listed in chapter-gates.md`. Ask the reviewer to
 run `scripts/check-chapters.sh --all --test`, and the documenter to empty "Known issues" afterwards.
 
-## 2. Split `voxel_world.rs` into smaller modules with their own plugins
+## 2. ✅ Done: split `voxel_world.rs` and other large modules
 
-`voxel_world.rs` has 1527 lines and 123 of the crate's gates. It contains world storage (`VoxelWorld`), chunk loading
-around the player, terrain generation (height, caves, ores, structures), the generation task pipeline, meshing tasks,
-material setup, saving and structure placement. A possible split, following `notes/design/plugins.md`
-(a plugin exposes only its plugin type; code that others call is a plain module):
-
-- `voxel_world.rs`, a **module**: `VoxelWorld` and its `pub` get/set methods. No plugin.
-- `worldgen/`, a **module** with `height.rs`, `caves.rs`, `ores.rs`, `structures.rs`: `pub` pure functions on
-  `ChunkData` with no ECS.
-- `chunk_loading.rs`, a **plugin**: spawn, retire and despawn around the load centre. Only `ChunkLoadingPlugin`
-  is `pub`.
-- `chunk_pipeline.rs`, a **plugin**: `start_/poll_chunk_generation_tasks` and the meshing tasks. Only
-  `ChunkPipelinePlugin` is `pub`.
-- `chunk_material.rs`: the four versions of `setup_chunk_material`. Other code reads `ChunkMaterial`, so this is a
-  module, or a private part of the pipeline plugin if only that plugin uses it.
-
-`VoxelWorldPlugin` then only adds the sub-plugins (or the chapter file adds them directly). Moving a module does not change behaviour, but it does show up in
-every chapter diff, so do it retroactively (item 0).
-
-**With Claude:** do one module per `/code` task, starting with the easiest: "`/code` move the terrain generation
-functions out of voxel_world.rs into a worldgen module, no behaviour change". Tell the planner it has to name the
-chapters whose diff changes. `scripts/chapter-diff.sh N --stat` should only show the move.
+Done in `notes/tasks/split-large-modules.md` (2026-12-08), retroactively:
+- `voxel_world/`: private submodules (`material`, `meshing`, `load_radius`, `chunk_loading`, `worldgen` and
+  `generation`). `VoxelWorldPlugin` registers every system itself, so there are no nested plugins.
+- `inventory/` (`creative`, `hotbar`) and `mesh_structure/` (`scenes`, `picker`, `tests`): a shared root plus one
+  file per top-level plugin.
+- The plugin rules (prefer a top-level plugin or a plain submodule; plugins communicate through resources, events
+  or markers) are in `notes/design/plugins.md`.
+- Fixed along the way:
+  - the duplicate mesh systems in ch10–12;
+  - the empty world in ch13–18;
+  - the wrong neighbour notified on a chunk's north edge (ch13–18);
+  - chunks at the corners of the load area spawned and despawned every frame (ch10+);
+  - the `structure_editor` light test.
+- Added: the optional save-directory argument (ch14+) and `scripts/run-chapter.sh`.
+- Not done: `structure_editor.rs` (817 lines) is left as it is.
 
 ## 3. Turn chapter-file glue into plugins
 

@@ -79,10 +79,7 @@ impl Plugin for TelemetryPlugin {
 }
 
 async fn run_server(receiver: watch::Receiver<Telemetry>) {
-    let app = Router::new()
-        .route("/", routing::get(index))
-        .route("/ws", routing::get(websocket))
-        .with_state(receiver);
+    let app = Router::new().route("/", routing::get(index)).route("/ws", routing::get(websocket)).with_state(receiver);
 
     let address = SocketAddr::from(([127, 0, 0, 1], 3000));
 

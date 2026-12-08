@@ -15,6 +15,7 @@ mod ore;
 mod physics;
 mod player;
 mod raycast;
+mod save_dir;
 mod scene;
 mod screenshot;
 mod settings;
@@ -40,6 +41,7 @@ use crate::{
     physics::*,
     player::*,
     raycast::*,
+    save_dir::*,
     scene::*,
     screenshot::*,
     settings::*,
@@ -61,7 +63,8 @@ use bevy::{
 pub const CHUNK_WIDTH: usize = 32;
 pub const CHUNK_HEIGHT: usize = 64;
 
-const SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/world");
+/// Where a fresh world is saved when no save directory is passed on the command line (the old one is deleted).
+const DEFAULT_SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/world");
 
 mod voxel {
     /// A compact representation of a voxel type.
@@ -340,7 +343,7 @@ struct WorldSave {
 
 impl WorldSave {
     fn path() -> PathBuf {
-        Path::new(SAVE_DIR).join("world.bin")
+        save_dir().join("world.bin")
     }
 
     fn save(&self) {
@@ -371,6 +374,8 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn main() -> AppExit {
+    init_save_dir(DEFAULT_SAVE_DIR);
+
     App::new()
         .add_plugins((
             DefaultPlugins

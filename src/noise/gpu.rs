@@ -87,7 +87,9 @@ fn compile_pipeline(
     }
 
     if id.is_none() {
-        let Some(shader) = state.shader.clone() else { return };
+        let Some(shader) = state.shader.clone() else {
+            return;
+        };
 
         let layout = BindGroupLayoutDescriptor::new(
             "noise batch",
@@ -417,7 +419,9 @@ impl Gpu {
         }
 
         while self.jobs.len() < MAX_IN_FLIGHT {
-            let Some(request) = queued.pop_front() else { break };
+            let Some(request) = queued.pop_front() else {
+                break;
+            };
             if request.sender.is_closed() {
                 continue;
             }
@@ -433,7 +437,9 @@ impl Gpu {
 
 fn poll(mut backend: ResMut<GpuBackend>, bridge: Res<PipelineBridge>) {
     let backend: &mut GpuBackend = &mut *backend;
-    let Some(gpu) = &mut backend.gpu else { return };
+    let Some(gpu) = &mut backend.gpu else {
+        return;
+    };
 
     let Err(e) = gpu.poll(&mut backend.queued, &bridge) else {
         return;

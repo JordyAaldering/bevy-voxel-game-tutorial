@@ -32,16 +32,22 @@ A better approach is to use the [dirs](https://crates.io/crates/dirs) crate to f
 However, because we don't yet have versioning for our save data, we'll have to remove saves often, which is easier to do if they are in the project directory.
 (If you really want to use `dirs`, you can also create an extra binary just for removing the save data; that keeps it independent of the platform.)
 
+Removing saves by hand gets old quickly, so the game takes the save directory as an optional command-line argument, parsed with [clap](https://crates.io/crates/clap).
+`cargo run -- savedata/my-world` loads the world from that directory and saves it back there, so the next run with the same argument continues where you left off.
+A plain `cargo run` always starts a fresh world: it deletes `savedata/world` and saves the new world there.
+Because the save format changes in later chapters, each chapter should get its own directory; `scripts/run-chapter.sh N` does this with `savedata/chapterNN`.
+
 ## Steps performed
 
 1. Enable wincode's derive feature and derive `SchemaWrite`/`SchemaRead` for chunk data types. Skip the runtime-only ECS entity field.
-2. Save each chunk to `savedata/world/chunk_<x>_<z>.bin`, and save the player's position, body rotation, camera rotation, and velocity in `savedata/world/world.bin`. Write through a temporary file before renaming it into place.
-3. When spawning a chunk, load its saved voxel data if available; otherwise create and generate a new chunk. Loaded chunks need their mesh rebuilt.
-4. Save chunks when they are unloaded and save all in-memory chunks plus the player's state on application exit. Restore the saved player state at startup.
-5. Run the exit-save system in Bevy's `OnAppExitSystems` set, which runs after the window-exit system sends `AppExit`; placing it in `Last` alone can make it check before the exit message is sent.
-6. Derive serde's `Serialize` and `Deserialize` for `InputSettings`, with `#[serde(default)]` so missing fields fall back to their defaults. Load it from `savedata/settings/camera.json` as JSON at startup (using the defaults if the file is missing or invalid), and save it on application exit so changes made in the inspector persist. This is the second kind of data from the previous section: small and human-editable, so JSON is more suitable than a binary format.
-7. Notify a chunk's neighbors whenever it is spawned. Chunks only mesh once all four neighbors exist, and freshly generated chunks normally notify their neighbors after height generation. Chunks loaded from disk skip that phase, so without this notification the chunks next to them never get meshed.
-8. Use the same `ChunkGenerationTask` lifecycle as chapter 13 for height generation and meshing. Saves contain the last completed phase, so an unloaded chunk can resume a canceled task after it is loaded again; completed chunks are remeshed.
+2. Parse the optional save-directory argument with clap's derive API first thing in `main`. Without it, delete the default directory `savedata/world` so the run starts fresh. Keep the directory in a global, because chunks are loaded and saved from plain methods without access to the ECS.
+3. Save each chunk to `<save dir>/chunk_<x>_<z>.bin`, and save the player's position, body rotation, camera rotation, and velocity in `<save dir>/world.bin`. Write through a temporary file before renaming it into place.
+4. When spawning a chunk, load its saved voxel data if available; otherwise create and generate a new chunk. Loaded chunks need their mesh rebuilt.
+5. Save chunks when they are unloaded and save all in-memory chunks plus the player's state on application exit. Restore the saved player state at startup.
+6. Run the exit-save system in Bevy's `OnAppExitSystems` set, which runs after the window-exit system sends `AppExit`; placing it in `Last` alone can make it check before the exit message is sent.
+7. Derive serde's `Serialize` and `Deserialize` for `InputSettings`, with `#[serde(default)]` so missing fields fall back to their defaults. Load it from `savedata/settings/camera.json` (settings are not part of the world, so they stay outside the save directory) as JSON at startup (using the defaults if the file is missing or invalid), and save it on application exit so changes made in the inspector persist. This is the second kind of data from the previous section: small and human-editable, so JSON is more suitable than a binary format.
+8. Notify a chunk's neighbors whenever it is spawned. Chunks only mesh once all four neighbors exist, and freshly generated chunks normally notify their neighbors after height generation. Chunks loaded from disk skip that phase, so without this notification the chunks next to them never get meshed.
+9. Use the same `ChunkGenerationTask` lifecycle as chapter 13 for height generation and meshing. Saves contain the last completed phase, so an unloaded chunk can resume a canceled task after it is loaded again; completed chunks are remeshed.
 
 ## Improvements
 

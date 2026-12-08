@@ -1,9 +1,6 @@
 use crate::*;
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::PathBuf};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -97,7 +94,7 @@ pub struct Column {
 
 impl WorldConfig {
     fn path() -> PathBuf {
-        Path::new(crate::SAVE_DIR).join("world.json")
+        save_dir().join("world.json")
     }
 
     /// Writes the default configuration if there is none yet, so it can be edited afterwards.
@@ -209,9 +206,7 @@ impl WorldConfig {
     }
 
     pub fn ore_seed(&self, index: usize) -> i32 {
-        self.seed
-            .wrapping_add(ORE_SEED_OFFSET)
-            .wrapping_add((index as i32 + 1).wrapping_mul(0x9E37_79B9u32 as i32))
+        self.seed.wrapping_add(ORE_SEED_OFFSET).wrapping_add((index as i32 + 1).wrapping_mul(0x9E37_79B9u32 as i32))
     }
 
     /// Whether a tree grows in this column, given the column's biome.

@@ -185,10 +185,8 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
 
     let (layout, sources, image) = builder.build().map_err(|e| format!("failed to pack atlas: {e}"))?;
 
-    let indices: HashMap<&str, usize> = loaded
-        .iter()
-        .map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap()))
-        .collect();
+    let indices: HashMap<&str, usize> =
+        loaded.iter().map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap())).collect();
 
     let mut faces = vec![Vec::new(); VoxelType::ALL.len()];
     for (voxel, variant, direction, name) in resolved {
@@ -215,13 +213,9 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
     let mut resolved = Vec::new();
     let mut resolved_icons = Vec::new();
 
-    for (voxel, spec) in BlockType::ALL
-        .into_iter()
-        .map(|block| (VoxelType::from_block(block), specs.blocks.get(&block)))
-        .chain(
-            TerrainType::ALL
-                .into_iter()
-                .map(|terrain| (VoxelType::from_terrain(terrain), specs.terrain.get(&terrain))),
+    for (voxel, spec) in
+        BlockType::ALL.into_iter().map(|block| (VoxelType::from_block(block), specs.blocks.get(&block))).chain(
+            TerrainType::ALL.into_iter().map(|terrain| (VoxelType::from_terrain(terrain), specs.terrain.get(&terrain))),
         )
     {
         let Some(spec) = spec else {
@@ -269,10 +263,8 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
 
     let (layout, sources, image) = builder.build().map_err(|e| format!("failed to pack atlas: {e}"))?;
 
-    let indices: HashMap<&str, usize> = loaded
-        .iter()
-        .map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap()))
-        .collect();
+    let indices: HashMap<&str, usize> =
+        loaded.iter().map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap())).collect();
 
     let icons = resolved_icons.into_iter().map(|(voxel, name)| (voxel, indices[name.as_str()])).collect();
 

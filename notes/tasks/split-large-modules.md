@@ -1,7 +1,7 @@
 # Split large modules into smaller plugin modules
 
 Chapter: 23
-Status: open
+Status: done
 Request: Split `voxel_world.rs`, and other large modules, into smaller modules with their own plugins (TODO.md item 2)
 
 ## Plan
@@ -229,6 +229,13 @@ New lines in the root: `mod picker; mod scenes; #[cfg(all(test, since22))] mod t
 
 ### Follow-ups (separate tasks)
 
+- Done (round-2 fixes): chapters no longer have to share `savedata/world`: `scripts/run-chapter.sh` gives each
+  chapter `savedata/chapterNN`, and a plain run starts fresh. A version field in the save is still open if saves
+  passed by hand should be checked.
+- Done (round-2 fixes): the despawn radius now uses the spawn radius's rounded-square shape, so corner chunks are no
+  longer respawned every frame.
+- The structure editor declares `WorldSave` but never saves or loads it (no `save_on_exit`), so the editor's camera
+  position is not kept between runs; only `world.json` is written.
 - `structure_editor.rs` (817): it is a bin crate root that holds editor logic. Should its logic move into `editor/`
   so the bin only does wiring, like the chapter files?
 - The ch13+ mesh systems never run: `NeedsRemesh` is inserted only by the `until12` versions of
@@ -237,7 +244,13 @@ New lines in the root: `mod picker; mod scenes; #[cfg(all(test, since22))] mod t
   question 1.
 - The rest of TODO item 12 (the `pub` surfaces of `light.rs`, `physics.rs`, `gamemode.rs`, `sky.rs`).
 
-### Open questions
+### User decisions (approval, 2026-12-08)
+
+- Open question 1: yes. If `NeedsRemesh` is no longer used from ch13 on, gate it (and the `PostUpdate` mesh systems) `all(since08, until12)` in this task, as fix (c).
+- Open question 2: no editor follow-up for now; skip `structure_editor.rs`.
+- Everything else in the plan is approved as written.
+
+### Open questions (resolved, see above)
 
 1. From ch13 on, the `PostUpdate` mesh systems do nothing (see Follow-ups). Should they be gated
    `all(since08, until12)` in this task as part of "fix the duplication of the mesh systems"? The ch13 diff would then
@@ -247,38 +260,241 @@ New lines in the root: `mod picker; mod scenes; #[cfg(all(test, since22))] mod t
 ## Steps
 
 - [x] Plan (planner)
-- [ ] Plan approved (user)
-- [ ] Baseline: save `scripts/chapter-diff.sh N --stat` for N = 05 08 10 13 19 20 22 23 and the per-chapter warning
+- [x] Plan approved (user)
+- [x] Baseline: save `scripts/chapter-diff.sh N --stat` for N = 05 08 10 13 19 20 22 23 and the per-chapter warning
       counts from `scripts/check-chapters.sh --all` into the scratchpad
-- [ ] voxel_world move: `material.rs` (setup_chunk_material x4); check ch05, 06, 15, 20
-- [ ] voxel_world move: `meshing.rs` (MeshTask private, remesh/poll `pub(super)`); check ch08, 12
-- [ ] voxel_world move: `load_radius.rs` and the `pub use`; check ch10, 12 (debug_gizmos)
-- [ ] voxel_world move: `chunk_loading.rs` (loading + empty-world systems); check ch10, 19, 22, structure_editor
-- [ ] voxel_world move: `worldgen.rs` (pure generation fns); check ch13, 16, 17, 19, 21
-- [ ] voxel_world move: `generation.rs` (observer, start/poll); check ch13, 18, 19, 23
-- [ ] `VoxelWorldPlugin::build`: module-qualified registrations, same gates as today; remove unused imports;
+- [x] voxel_world move: `material.rs` (setup_chunk_material x4); check ch05, 06, 15, 20
+- [x] voxel_world move: `meshing.rs` (MeshTask private, remesh/poll `pub(super)`); check ch08, 12
+- [x] voxel_world move: `load_radius.rs` and the `pub use`; check ch10, 12 (debug_gizmos)
+- [x] voxel_world move: `chunk_loading.rs` (loading + empty-world systems); check ch10, 19, 22, structure_editor
+- [x] voxel_world move: `worldgen.rs` (pure generation fns); check ch13, 16, 17, 19, 21
+- [x] voxel_world move: `generation.rs` (observer, start/poll); check ch13, 18, 19, 23
+- [x] `VoxelWorldPlugin::build`: module-qualified registrations, same gates as today; remove unused imports;
       `scripts/check-chapters.sh --all` and compare with the baseline (moves only)
-- [ ] Fix (a): drop `poll_mesh_tasks`/`remesh_chunks` from the ch10–12 `Update` chain; check ch10–12
-- [ ] Fix (b): registration block `since19` → `since13`, empty-world branch `since19`; check ch13–19, 23; run ch13 and
+- [x] Fix (a): drop `poll_mesh_tasks`/`remesh_chunks` from the ch10–12 `Update` chain; check ch10–12
+- [x] Fix (b): registration block `since19` → `since13`, empty-world branch `since19`; check ch13–19, 23; run ch13 and
       ch18 (if they break for another reason, revert to `since19` and add a follow-up)
-- [ ] inventory: root (shared types/resources/helpers) + `inventory/creative.rs` + `inventory/hotbar.rs` with
+- [x] Fix (c): gate the `PostUpdate` `remesh_chunks`/`poll_mesh_tasks` pair, `NeedsRemesh` and anything only they use
+      `all(since08, until12)` (the `meshing` mod line too, if nothing else in it is used since13); check ch08–13, 23
+- [x] inventory: root (shared types/resources/helpers) + `inventory/creative.rs` + `inventory/hotbar.rs` with
       `pub use`; `HotbarPlugin` also inits `HeldInventoryItem`; check ch20, 21, 22, 23, structure_editor
-- [ ] mesh_structure: root (data/API, `NeedsMeshSync`, `PlacedMesh`) + `scenes.rs` + `picker.rs` + `tests.rs`, with
+- [x] mesh_structure: root (data/API, `NeedsMeshSync`, `PlacedMesh`) + `scenes.rs` + `picker.rs` + `tests.rs`, with
       `pub use`; check ch22, 23 with `--test`, structure_editor
-- [ ] `notes/design/plugins.md`: add the user's plugin rules (prefer top-level/submodule; sub-plugin registered by
+- [x] `notes/design/plugins.md`: add the user's plugin rules (prefer top-level/submodule; sub-plugin registered by
       its parent with only a `pub(super)` plugin type; communicate via resources/events/markers, not function calls;
       one schedule per feature in one `build()`), update Status
-- [ ] `scripts/check-chapters.sh --all --test`; compare chapter-diff stats and warnings with the baseline
-- [ ] Run ch12, ch13, ch18, ch23 and structure_editor (see Verify)
+- [x] `scripts/check-chapters.sh --all --test`; compare chapter-diff stats and warnings with the baseline
+- [x] Run ch12, ch13, ch18, ch23 and structure_editor (see Verify)
 - [ ] Review (reviewer)
-- [ ] Review findings resolved (implementer)
-- [ ] Chapter log, glossary, design notes (architecture, mesh-structures, chapter-gates) (implementer)
+- [x] Review findings resolved (implementer)
+- [x] Round 2, finding 1: despawn radius uses the spawn shape (rounded square), `CHUNK_DESPAWN_PADDING` larger
+- [x] Round 2, findings 2–5: docs on `VoxelWorldPlugin`/`empty_world`/`VoxelWorld`, `chunk_loading` module doc,
+      "keep this block last" comment, `#[cfg(test)] mod tests` in `mesh_structure`
+- [x] Light test: `sky_light_starts_at_full_strength…` uses `CHUNK_HEIGHT - 1` instead of y = 40
+- [x] Save directory: shared `save_dir.rs` (clap, `since14`: declared from ch14), wired into ch14–23 and
+      `structure_editor`; no argument → fresh world in the default directory, path → load from/save to it
+- [x] `scripts/run-chapter.sh N [--editor] [--seconds S] [--fresh]`: one save directory per chapter
+- [x] `scripts/check-chapters.sh --all --test`; runtime check of ch14, ch18, ch23, structure_editor and the
+      no-argument run (savedata/ moved aside and restored)
+- [x] Notes: chapter14/chapter23 logs, glossary, design (architecture, chapter-gates) (CLAUDE.md script table left to the user)
+- [x] Chapter log, glossary, design notes (architecture, mesh-structures, chapter-gates) (implementer)
 
 ## Review
 
-<Written by the reviewer: findings with file:line, severity, and whether they were fixed.>
+Reviewer, 2026-12-08. Checked: line-multiset comparison of old vs new `voxel_world`, `inventory` and
+`mesh_structure` (every moved body is identical apart from `pub(super)`, module paths, gates and rustfmt
+reflow); `scripts/check-chapters.sh --all` (all 23 build; ch13–18 now 1 warning each); `check-chapters.sh 22 23
+--test` (chapter bins pass; the `structure_editor` light test fails as the Log says, and that failure was already
+there before this change); `chapter-diff.sh --stat` for 05/08/10/12/13/19/20/22/23. The split matches the plan.
+Visibility follows `plugins.md`. I found no bug in the moved code itself.
+
+1. **bug** (existing code that fix (b) makes reachable). `src/voxel_world.rs:317-318`: in the `all(since13, until18)` `set_voxel`, the
+   `voxel_pos.z == CHUNK_WIDTH - 1` branch notifies `CompassQuadrant::West` instead of `North`. Before this task, ch13–18
+   registered no observer, so the notify did nothing. Now it re-meshes the chunks. Scenario: in ch13–18, break a voxel on the
+   north edge of a chunk. The north neighbour is not re-meshed and keeps a hidden border face (a hole or a stale face).
+   The west neighbour is re-meshed for nothing. Fix: `North`. It is a one-word change in a gate that this task already
+   touches.
+2. **bug** (newly reachable, runtime not verified). Fix (b) turns on `despawn_retired_chunks` → `data.save()` (since14) and
+   `ChunkData::load` in ch14–18. They share `savedata/world` with ch19–23, and ch18 already panics on a `world.json`
+   written by a later chapter (Log). Scenario: run ch23, then ch14. ch14 deserialises chunk files written with ch23's
+   `ChunkGenerationPhase`/voxel layout. In the best case it logs an error and regenerates. In the worst case it reads
+   a wrong phase or wrong voxels without any error. Before this task ch14–18 never loaded chunks. Fix: none in this task. Record a follow-up
+   (per-chapter save dir, or a version field in the save), and run ch13 and ch18 with an empty `savedata/` before calling fix (b)
+   verified. The plan's fallback condition ("if ch18 fails at runtime for another reason") has not been checked yet.
+3. **diff/docs** `src/voxel_world.rs:112`: the comment "From chapter 13 on, the generation pipeline builds the
+   meshes…" is not gated. In ch08–12 it shows a future chapter's detail above the `PostUpdate` registration
+   (`target/chapter-src/08/voxel_world.rs:65`). In ch13+ it is a dangling comment above nothing
+   (`target/chapter-src/13/voxel_world.rs:70`), and it shows up as a context line in the ch13 diff. Fix: drop it.
+   `meshing.rs`'s `//!` already says this.
+4. **diff/docs** `src/voxel_world.rs:131`: "The structure editor keeps a small, empty world…" sits above a
+   `#[cfg(since19)]` item, so ch13–18 show it with nothing under it (`target/chapter-src/13/voxel_world.rs:75`). The ch13
+   diff also shows a bare `{ … }` block. Fix: put the comment inside the `if !self.generate_world` body, or use the
+   `if`/`else` with an `until18` copy that the plan offered. Keeping the bare block is acceptable.
+5. **diff** `rustfmt.toml` and the reflow of `biome.rs`, `editor/editor_state.rs`, `gamemode.rs`, `noise/gpu.rs`,
+   `telemetry.rs`, `voxel_atlas.rs`, `tools/chapter-src/src/main.rs` and `VoxelWorld::get_voxel` (since13): these
+   are not part of this task. According to the Log, the user changed `rustfmt.toml`. The reflow will show up in chapter diffs
+   (for example the `get_voxel` line in ch13). Fix: none needed if the user wants it. It would be cleaner as its own
+   change.
+6. **docs** `src/voxel_world/load_radius.rs:11,31,36`: the `pub` functions `chunk_load_radius`,
+   `position_is_in_despawn_radius` and `position_is_in_spawn_radius` have no doc comments. Things worth saying: the radius includes the generation
+   padding since ch13, the despawn radius is larger than the spawn radius by `CHUNK_DESPAWN_PADDING` (hysteresis), and
+   `SQUARENESS` blends a circle into a square. These comments were already missing before the move. Now these functions
+   are the module's whole public surface, so they are worth adding.
+7. **nit** `src/mesh_structure/scenes.rs:21`: `struct MeshStructureGroup(pub Entity)` is a private type with a `pub`
+   field. Drop the `pub`.
+8. **nit** `src/voxel_world/meshing.rs:17-18,32-42`: the module is `until12`, so the `#[cfg(since15)]` parameter and
+   branches inside it are dead and every `until14` gate is always true. The expanded chapter source hides this, but the
+   shared file reads as if meshing were still used in ch15. Fix: remove the `since15` arms and the `until14` gates.
+9. **nit** `src/inventory/hotbar.rs:23`: `spawn_hotbar, // .after(spawn_player),` is a leftover comment that was moved
+   as it was. Drop it, or replace it with the real reason it runs in `PostStartup` (it needs the `PlayerCamera`).
+
+Not findings: `MeshTask` being `pub(super)` (private-in-public, explained in the Log); the extra
+`init_resource::<HeldInventoryItem>()` (planned, does nothing when used with `CreativeInventoryPlugin`); fix (a) dropping
+the `Update` mesh pair (`PostUpdate` still runs in the same frame); `generate_world` warning in ch05–18 (planned).
+Performance: no new allocations or per-frame work beyond the generation in ch13–18 that fix (b) brings back.
+
+### Review, round 2 (independent reviewer, 2026-12-08)
+
+Checked: line-multiset comparison of HEAD vs the new `voxel_world`, `inventory` and `mesh_structure` (only
+visibility, module paths, gates, docs and rustfmt reflow differ, plus the planned fixes a/b/c and the `West` → `North`
+fix); all round-1 fixes are in place; `scripts/check-chapters.sh --all` (01–23 ok; warnings 0–4, ch13–18 1 each);
+`check-chapters.sh 22 23 --test` (only the known `structure_editor` light test fails); `chapter-diff.sh 13` and
+`23 --stat` (ch23 shows none of the split). The moves are clean. Encapsulation matches `plugins.md`.
+
+1. **bug** (pre-existing; fix (b) makes it reachable in ch13–18, and the new doc comment says the opposite)
+   `src/voxel_world/load_radius.rs:36-41,51` with `chunk_loading.rs` spawn/retire/despawn. The spawn shape is a
+   superellipse (exponent 4) of radius `R`. The despawn shape is a circle of radius `R + W/2`. On the diagonal the
+   superellipse reaches `2^(1/4)·R ≈ 1.19·R`, so some chunk centres pass the spawn test but fail the despawn test. I
+   checked the integer offsets numerically with the player on a chunk centre. Load radius 7 (ch10–12) gives 8 such chunks, e.g. (±6, ±5).
+   Radius 9 gives 20, radius 11 gives 36. Each of these chunks is spawned, retired and despawned **every frame**, in the same
+   `.chain()`. From ch13 each respawn also triggers `ChunkDataChanged`. From ch14 each despawn calls `ChunkData::save`,
+   which is a synchronous `write_atomic` on the main thread. So this is about 20–36 file writes per frame while the player
+   stands still. Before this task ch19–23 had it; now ch13–18 have it too. The new doc on `position_is_in_despawn_radius`
+   ("This hysteresis stops a chunk on the border from being spawned and despawned again") is therefore false. This
+   confirms the matching Follow-up, which only says "check whether". Fix: give despawn the same shape as spawn, e.g.
+   `position_is_in_spawn_radius` evaluated with radius `R + CHUNK_DESPAWN_PADDING`, so the despawn shape contains the
+   spawn shape. A circle of radius `2^(1/4)·R + padding` also works. If the fix stays a follow-up, at least correct the
+   doc comment now and turn the Follow-up into a confirmed bug.
+2. **docs** `src/voxel_world.rs:48,55,68`: `VoxelWorldPlugin`, `empty_world()` and `VoxelWorld` have no doc comments.
+   These are now the root's main public surface. One edge case is worth stating: the `generate_world` flag is only read
+   since ch19, so `VoxelWorldPlugin::empty_world()` in ch05–18 silently generates terrain.
+3. **docs/nit** `src/voxel_world/chunk_loading.rs:4`: "registers these systems at the start of its `Update` chain".
+   `spawn_empty_world_chunks` runs in `Startup`, and the empty-world `Update` chain has no retire/despawn. Fix:
+   mention the `Startup` system.
+4. **nit** `src/voxel_world.rs:142`: the early `return` in the `since19` empty-world branch means that anything added
+   to `build()` after this block later is silently skipped for the structure editor. Add a one-line comment
+   ("keep this block last"), or use the `if`/`else` shape.
+5. **nit** `src/mesh_structure.rs:21-22`: `#[cfg(all(test, since22))]`. The module is only declared from ch22, so
+   `since22` is redundant. `#[cfg(test)]` is enough.
+6. **diff** (round-1 #5, still open, the user's call): the `rustfmt.toml` change and the reflow of 8 unrelated files
+   are part of this working tree. It would be cleaner to keep them as a separate change.
+
+No gate problems found. No other perf issues: the split adds no per-frame work, and fix (a) removes a duplicate pass.
+
+### Review, round 3 (independent reviewer, 2026-12-08)
+
+Checked: my own line-multiset comparison of HEAD vs the split `voxel_world`, `inventory` and `mesh_structure` (only
+registrations, gates, visibility, the planned fixes, `West` → `North` and the dead `meshing.rs` arms differ);
+`scripts/check-chapters.sh --all --test`: 01–23 ok, warnings ch13–18 1 each, ch20–23 0, no test failures;
+`chapter-diff.sh 10/14 --stat`; the round-2 changes (`save_dir.rs`, `load_radius.rs` shared shape, light test,
+`run-chapter.sh`). The despawn fix is correct: the same superellipse scaled about the same centre always contains
+the smaller one, and the `-R..=R` loop still covers the spawn shape. No test calls `save_dir()`, so the
+`OnceLock` panic cannot hit `cargo test`. No bugs or gate problems found.
+
+1. **docs** `docs/chapter14.md:38-40`, `docs/chapter17.md:28,76,101,128`: after the save-directory change, a plain
+   `cargo run` deletes `savedata/world` at startup. ch14's text (the world and player are restored at startup) can
+   no longer be seen without an argument. ch17 tells readers to edit `savedata/world/world.json` and to delete
+   `chunk_*.bin`, but both are now wiped on every plain run. The plan's "no docs changes" was written before this
+   decision. Scenario: a reader follows ch14, closes the game, runs `cargo run` again and gets a new world. Fix: the
+   user writes the docs, so add a line to `notes/chapters/chapter14.md` (and chapter17.md) saying the docs must mention
+   the save-directory argument / `run-chapter.sh`. Otherwise reconsider the no-argument default for chapters whose
+   subject is persistence.
+2. **diff** `src/save_dir.rs` (65 lines) plus `init_save_dir`/`DEFAULT_SAVE_DIR` in `chapter14.rs`: the ch14 diff now
+   also teaches clap argument parsing and delete-on-start. That is a dev-tool concern, not saving itself. The user
+   asked for it and ch14 is the earliest chapter it fits, so this is acceptable. The `//!` doc (14 lines) could be
+   shorter, because it is part of the chapter diff.
+3. **nit** `scripts/run-chapter.sh:38`: `trap restore EXIT INT TERM` runs `restore` twice after Ctrl-C (INT, then
+   EXIT). The second `cp "$backup"` fails with "cannot stat" because the backup was already removed. Fix:
+   `trap restore EXIT` only, or make `restore` return early when `$backup` is gone.
+4. **nit** `scripts/run-chapter.sh:28-34`: `--fresh` does nothing for chapters below 14 and gives no message, and
+   `--editor` is not rejected before chapter 22, where `structure_editor` does not build. Fix: print a message or
+   exit with an error.
+5. **nit** `notes/chapters/chapter14.md`: the despawn-shape fix has no gate and changes ch10–13 as well, but it is
+   logged only in the ch14 log. Fix: also add one line to the ch23 retroactive-fixes list (or a ch10 log).
+6. **diff** (round-1 #5 / round-2 #6, still open, the user's call): `rustfmt.toml` and the formatting-only reflow
+   of unrelated files.
+
+Performance: nothing new. `despawn_retired_chunks` still writes chunk files synchronously on the main thread
+(already there before this task). With the despawn shape fixed, this happens only on real unloads, not every frame.
 
 ## Log
 
 - 2026-12-08 planner: planned voxel_world.rs split into 6 submodules (4 pub(super) sub-plugins, 2 modules) under VoxelWorldPlugin; 4 open questions (scope, ch13–18 no generation wired, ch10–12 duplicate mesh systems, plugin visibility).
 - 2026-12-08 planner: revised per user feedback: no sub-plugins (VoxelWorldPlugin registers private submodules; inventory/mesh_structure keep top-level plugins via pub use); inventory + mesh_structure splits added; ch10–12 duplicate mesh systems removed; ch13–18 empty world confirmed (87e107e moved gate since13→since19), trivial gate fix included; plugin rules go into plugins.md.
+- 2026-12-08 implementer: split done. voxel_world → `material`, `meshing`, `load_radius`, `chunk_loading`, `worldgen`, `generation` (all private, registered by `VoxelWorldPlugin::build`); inventory → root + `creative.rs` + `hotbar.rs` (`HotbarPlugin` also inits `HeldInventoryItem`); mesh_structure → root + `scenes.rs` + `picker.rs` + `tests.rs`. Fixes (a), (b) (early-return shape, `#[cfg(since19)] if !self.generate_world { …; return; }`) and (c) (`NeedsRemesh`, `mod meshing` and the `PostUpdate` pair gated `all(since08, until12)`). plugins.md rules + status, architecture/mesh-structures/chapter-gates/glossary, chapter23 log updated.
+  - Deviations: `MeshTask` is `pub(super)`, not private (a private type in the parameters of `pub(super)` systems is a private-in-public error when the parent registers them; still invisible outside `voxel_world`). `SUBSURFACE_DEPTH` moved into `worldgen.rs` (its only user) instead of staying in the root. `voxel_item_name` moved into `creative.rs` (only `inventory_item` uses it). The `position_is_in_*_radius` re-export is gated `since12` (debug gizmos use it from ch12; `since10` gave unused-import warnings in ch10–11). `MeshStructureGroup` became private (only `scenes.rs` uses it). Item-level gates equal to the new `mod` gate were dropped inside the child files.
+  - Checks: `--all --test`: all 23 chapters build; warnings equal the baseline except ch13–18 now 1 each (was 24–40). Chapter-diff stats: only moved lines/new files plus (a) in ch10, (b)+(c) in ch13. `cargo test` ch23: chapter bin 24 passed; `structure_editor` bin fails `light::tests::sky_light_starts_at_full_strength_and_fades_below_the_sky` (assert `y < CHUNK_HEIGHT`: the test uses y=40, `structure_editor` has `CHUNK_HEIGHT` 32). Pre-existing and unrelated (light.rs and structure_editor.rs untouched); follow-up.
+  - Runs (40 s each, no visual check): ch12, ch13, ch23 and structure_editor start and run without panic. ch18 panics at startup in `WorldConfig::load_or_create`: `savedata/world/world.json` is missing `tree_density` (save written by a later chapter); unrelated to this task, so ch18 generation is not verified at runtime.
+  - Note: `rustfmt.toml` was changed in the working tree during this run (not by me; style_edition 2024, chain/fn_call width 120). My `cargo fmt` runs then also reformatted unrelated files (`biome.rs`, `editor/editor_state.rs`, `gamemode.rs`, `noise/gpu.rs`, `telemetry.rs`, `voxel_atlas.rs`, `tools/chapter-src/src/main.rs`); those diffs are formatting only.
+  - Try in the game: ch13/ch18 (after removing or regenerating `savedata/world/world.json` for ch18) terrain now appears and streams; ch12 chunks still mesh; ch23 hotbar keys/scroll, `E` inventory, pick item → click hotbar slot, place/remove mesh structures; structure_editor empty world.
+- 2026-12-08 implementer (review fixes): 1 `set_voxel` (ch13–18) border notify `West` → `North`. 2 savedata: moved
+  `savedata/` aside, ran ch18 45 s with an empty save: no panic, generates and saves 29 retired chunks. Then copied
+  ch23's 556 `chunk_*.bin` next to ch18's own `world.json` and ran again: 304 `Failed to decode chunk … Attempting to
+  read 262156 bytes` errors, no panic, chunks regenerate (the best case of the finding; silent misreads not seen).
+  Removed the test save and moved `savedata/` back (sha256 of all 560 files identical), `Cargo.toml` restored. The
+  shared-save fix is not small, so it is a follow-up. 3 dropped the ungated ch13 comment above the `PostUpdate`
+  registration. 4 moved the empty-world comment inside the `since19` `if`. 6 doc comments on the three `pub`
+  `load_radius` functions. Nits: 7 `MeshStructureGroup(Entity)`; 8 removed the dead `since15`/`until14` arms in
+  `meshing.rs` (the module is `until12`); 9 `spawn_hotbar` registration with a comment on why `PostStartup`. 5 left
+  alone (user's call). `check-chapters.sh --all`: all 23 ok, warnings as before (ch13–18 1 each, ch20–23 0).
+  - While documenting `position_is_in_spawn_radius` I noticed its corners may reach past the despawn circle; added
+    as a follow-up, not changed.
+  - Try in the game: ch13–18, break a block on a chunk's north edge (z = 15) and check the neighbour's border face.
+
+### User decisions after review round 2 (2026-12-08)
+
+User's words, verbatim:
+- Let's pass a path to the save directory as an optional argument. If it is not given, we'll overwrite the previous save at savedata/world. I've added the clap crate with derive feature for the argument parsing.
+- Fix the light test
+- Fix the spawn/despawn bug
+- Fix any other small bugs or missing documentation now.
+
+Clarification (user, verbatim, relayed during the round-2 fixes): "If no path is given a fresh world should be
+created. Perhaps testing scripts can be extended to save worlds in a unique location for each chapter, so that
+testing becomes faster." So: no argument → fresh world in `savedata/world` (the old save is deleted and
+overwritten); with a path → load from and save to that path. Runtime-test scripts use `savedata/chapterNN`.
+
+Interpretation (orchestrator, superseded on the no-argument case by the clarification above): the save directory argument applies from the chapter that introduces saving; default is
+`savedata/world` with today's behaviour there. Parsing goes in a shared module, not in every chapter file beyond
+minimal wiring. Round-2 findings 1–5 are all to be fixed; finding 6 (rustfmt reflow) stays the user's call.
+
+- 2026-12-08 implementer (round-2 fixes and user decisions): 1 `load_radius.rs`: spawn and despawn share
+  `is_in_rounded_square`; despawn = same shape, radius + `CHUNK_DESPAWN_PADDING` (ch10+, no gate; the debug gizmo
+  draws it from the predicate, so it follows). 2 docs on `VoxelWorldPlugin`, `empty_world()` (flag only read
+  since ch19) and `VoxelWorld`. 3 `chunk_loading.rs` module doc names the `Startup` system. 4 "keep this block last"
+  comment above the early return. 5 `#[cfg(test)] mod tests`. 6 left alone. Light test: `CHUNK_HEIGHT - 1` instead
+  of 40. Save directory: new `src/save_dir.rs` (declared from ch14 in ch14–23 and `structure_editor`; clap
+  positional `[SAVE_DIR]`, `OnceLock` global because `ChunkData::load/save` have no ECS access); chapter files
+  rename `SAVE_DIR` → `DEFAULT_SAVE_DIR`, call `init_save_dir(DEFAULT_SAVE_DIR)` first in `main`, and
+  `WorldSave::path` uses `save_dir()`; `chunk.rs` and `biome.rs` use `save_dir()`. New `scripts/run-chapter.sh`.
+  - Judgment calls: positional argument, not `--save-dir`. No argument → `fs::remove_dir_all(DEFAULT_SAVE_DIR)`
+    before anything reads it (whole directory, so an edited `world.json` is reset too; panics if deletion fails
+    rather than mixing old and new). A given path is used as is (relative to the cwd), created on first save, never
+    deleted. The structure editor gets the same rule with `savedata/structure_editor`. `savedata/settings` is not a
+    world save and stays. Chapters 01–13 have no saving and take no argument. I first read "overwrite" as
+    "continue the save" (orchestrator's reading); the user's clarification (fresh world) replaced that.
+  - `run-chapter.sh`: `timeout --foreground --signal=INT` (without `--foreground` the game gets SIGINT twice and Bevy
+    skips the graceful exit, so nothing is saved).
+  - Checks: `check-chapters.sh --all --test`: 01–23 ok, warnings unchanged (ch13–18 1 each, ch20–23 0); the
+    structure_editor light test passes now.
+  - Runs (40–45 s each, `savedata/` checksummed first): `run-chapter.sh 23` twice (second run loads: `world.json`
+    kept, 374 files, no errors), 14 (241 files) and 18 (411 files; no more `world.json` panic) without errors,
+    `--editor` on 23 (only `world.json`, see follow-up). No-argument ch23 with `savedata/` moved aside and a marker
+    file plus a junk `chunk_0_0.bin` in `savedata/world`: both gone, fresh world saved, no decode errors. Then
+    `savedata/` restored and the test `savedata/chapterNN` folders removed: all 623 checksums identical,
+    `Cargo.toml` unchanged.
+  - Try in the game: `cargo run` twice → the second run is a new world again; `scripts/run-chapter.sh 23` twice →
+    same world and player position; `cargo run -- --help` shows the argument; with debug gizmos (`chunk_spawn_radius`)
+    the red despawn outline is now a rounded square around the blue one. Note: the next plain `cargo run` deletes
+    the current `savedata/world`; copy it elsewhere and pass that path to keep it.
+- 2026-12-08 orchestrator: fixed review round 3 nits (run-chapter.sh single restore + warnings for --editor < 22 and --fresh < 14; despawn-shape log entry moved to notes/chapters/chapter10.md); added run-chapter.sh to CLAUDE.md. Open for the user: docs/chapter14.md and chapter17.md describe the old save behaviour; rustfmt reflow of unrelated files.

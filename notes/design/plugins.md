@@ -16,6 +16,17 @@ and a plugin elsewhere wires it up.
 - Exceptions (a plugin that has to expose a type) are allowed but rare. Each exception gets a doc comment that says
   why it is public and who uses it.
 
+### Splitting a feature: no nested plugins
+
+- Prefer a **top-level plugin** (added by the chapter files) or a **plain submodule** whose `pub(super)` systems the
+  one parent plugin registers, over a sub-plugin nested inside another plugin.
+- When a sub-plugin really is right, the parent plugin registers it; everything in it is private except the plugin
+  type, which is `pub(super)`.
+- Plugins communicate through resources, events/messages or marker components, never through direct function calls
+  into each other. Pure helpers in a shared root module belong to no plugin, so any plugin may call them.
+- Keep the schedule of one feature in one `build()`: systems that are ordered against each other (one `.chain()`)
+  are registered by the same plugin, so the flow reads top to bottom without a shared `SystemSet`.
+
 ## Choosing between plugin and module
 
 | The code… | Make it |
@@ -30,7 +41,18 @@ each other's internals. If plugin A needs a type from plugin B, move that type i
 ## Status (2026-12-08)
 
 Already standalone: `DebugGizmosPlugin`, `TelemetryPlugin`, `ScreenshotPlugin`, `EditorPlugin` (`editor/` uses
-`pub(super)`). Mixed plugin + shared API (many `pub` items): `voxel_world.rs` (38), `mesh_structure.rs` (30),
-`inventory.rs` (9), `light.rs` (9), `physics.rs` (6), `gamemode.rs` (5), `sky.rs` (5). See TODO.md item 12.
+`pub(super)`).
+
+Split into a shared root plus private parts (task `split-large-modules`):
+- `voxel_world/`: `VoxelWorldPlugin` registers the `pub(super)` systems of `material`, `meshing` (ch08–12),
+  `chunk_loading`, `generation`; `load_radius` and `worldgen` are pure functions. The root keeps `VoxelWorld` and its
+  API and re-exports `chunk_load_radius` and the `position_is_in_*_radius` functions for `debug_gizmos.rs`.
+- `inventory/`: the root holds the item type and the shared resources; `creative.rs` (`CreativeInventoryPlugin`) and
+  `hotbar.rs` (`HotbarPlugin`) are top-level plugins that only share those resources.
+- `mesh_structure/`: the root holds the data, the `VoxelWorld` API and the `NeedsMeshSync`/`PlacedMesh` markers;
+  `scenes.rs` is `MeshStructurePlugin`, `picker.rs` is a module (`MeshPicker`, `WorldHit`).
+
+Still mixed plugin + shared API: `light.rs` (9), `physics.rs` (6), `gamemode.rs` (5), `sky.rs` (5). See TODO.md
+item 12.
 
 Retroactive changes follow `chapter-gates.md`: a module looks like this from the chapter that introduces it.

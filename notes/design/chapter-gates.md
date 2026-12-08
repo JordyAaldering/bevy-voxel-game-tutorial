@@ -15,9 +15,11 @@ Code then looks clean from the chapter that introduces it, and the number of gat
 - `src/chapterNN.rs` (01–23) is each a complete `main` crate root with its own `mod ...;` list and
   `use crate::{x::*, ...}`.
 - `Cargo.toml` has one `[[bin]] name = "main"` whose `path` picks the active chapter. `scripts/chapter.sh N` rewrites it.
+  `scripts/run-chapter.sh N` runs a chapter (switching and restoring `Cargo.toml`) with its own `savedata/chapterNN`.
 - Shared modules depend on items in whichever chapter file is the root (`use crate::*` / `crate::X`). Every chapter file
   provides: `CHUNK_WIDTH`/`CHUNK_HEIGHT`, `mod voxel { VoxelType ... }` (inline from ch04), `is_focused`,
-  `game_view_captured` (ch12+), `TerrainConfig` (ch09–16), `SAVE_DIR`/`WorldSave`/`write_atomic`/`save_on_exit` (ch14+).
+  `game_view_captured` (ch12+), `TerrainConfig` (ch09–16), `DEFAULT_SAVE_DIR`/`WorldSave`/`write_atomic`/`save_on_exit`
+  (ch14+; `main` calls `save_dir::init_save_dir(DEFAULT_SAVE_DIR)` first).
 - Chapter files stay minimal: config, plugin wiring, the `voxel` module (readers change it most, so voxel config such as
   `BlockType::light_level` lives there). New logic goes into shared modules. Early chapters (ch04–07) still carry code
   that was moved out in ch08.
@@ -61,15 +63,16 @@ All are registered with `rustc-check-cfg`, so a typo is a warning.
 
 ## Known issues
 
-`scripts/check-chapters.sh --all` on 2026-12-08: **all chapters 01–23 build** (0 errors). Remaining warnings, all
+`scripts/check-chapters.sh --all` on 2026-12-08 (after `split-large-modules`): **all chapters 01–23 build** (0 errors). Remaining warnings, all
 dead code (`never used` / `never read` / `never constructed`). Most were hidden behind the old build errors:
 
 - ch02–11: `DebugGizmos::chunk_borders` / `chunk_spawn_radius` never read (their systems are `since12`).
-- ch05–13: `VoxelWorld::generate_world` never read (`voxel_world.rs:38`); ch08–11: `ChunkData::has_entity` unused.
-- ch13–18 (24–40 warnings): generation-phase machinery in `chunk/phase.rs`, `chunk.rs` and `voxel_world.rs` that is
-  only wired up in later chapters; ch16: `Structures::tree`, `place_structure`; ch17–18: `biome.rs` seeds/fields,
-  `ore.rs` `noise_settings`; ch18: `noise/gpu.rs` `area3`.
-- ch19: `unpack` (`chapter19.rs:270`), `voxel_atlas.rs` `icons`/`icon`, `voxel_world.rs:63` `enabled`.
+- ch05–18: `VoxelWorldPlugin::generate_world` never read (`voxel_world.rs:50`, read only since19); ch08–11:
+  `ChunkData::has_entity` unused.
+- ch13–18: 1 warning (`generate_world`). The 24–40 generation-phase warnings were the chunk loading and generation
+  systems never being registered in ch13–18 (gate `since19` since `87e107e`); `split-large-modules` moved that
+  block back to `since13`.
+- ch19: `unpack` (`chapter19.rs:270`), `voxel_atlas.rs` `icons`/`icon`, `voxel_world.rs:75` `enabled`.
 - ch20–23: no warnings.
 
 These warnings are out of scope for the build fix (`notes/tasks/fix-ch01-17-builds.md`) and are deferred to a

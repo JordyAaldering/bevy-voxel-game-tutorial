@@ -89,9 +89,7 @@ impl EditorState {
             selected_resource: &mut self.selected_resource,
         };
 
-        DockArea::new(&mut self.state)
-            .style(Style::from_egui(&ui.global_style()))
-            .show_inside(ui, &mut viewer);
+        DockArea::new(&mut self.state).style(Style::from_egui(&ui.global_style())).show_inside(ui, &mut viewer);
 
         // Keep the last focused tab, so clicking empty space doesn't deactivate it
         if let Some((_, tab)) = self.state.find_active_focused() {

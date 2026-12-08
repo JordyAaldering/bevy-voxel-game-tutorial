@@ -14,7 +14,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **WorldCoord** (`coords/world_coord.rs`, ch07): an integer voxel position in the world; splits into `chunk_coord()` and `local_coord()`.
 - **Direction** (`coords/direction.rs`, ch03): one of the six axis directions of a voxel face.
 - **Neighbors / ChunkNeighbors** (`chunk_neighbors.rs`, ch08): the chunks around a chunk, needed by meshing and lighting to look across chunk borders.
-- **Spawn radius / retire** (`voxel_world.rs`, ch10): chunks within the radius around the player are spawned; chunks outside it are *retired* (marked) and later despawned.
+- **Spawn radius / retire** (`voxel_world/load_radius.rs`, `voxel_world/chunk_loading.rs`, ch10): chunks within the radius around the player are spawned; chunks outside it are *retired* (marked) and later despawned.
 
 ## Voxel types
 
@@ -33,7 +33,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **NeedsGenerationCheck** (`chunk/phase.rs`, ch13): marker for chunks whose phase may be able to advance.
 - **ChunkGenerationTask** (`chunk/phase.rs`, ch13): component holding the async task of the phase being run.
 - **ChunkDataChanged** (`chunk/phase.rs`, ch13): entity event fired when a chunk's data changes, so it and its neighbors are re-checked/re-meshed.
-- **MeshTask** (`voxel_world.rs`, ch08): async remeshing task of a chunk.
+- **MeshTask** (`voxel_world/meshing.rs`, ch08–12): async remeshing task of a chunk; from ch13 the generation pipeline builds meshes.
 - **NoiseSettings** (`noise.rs`, ch09): octaves, amplitude, frequency, bias of a noise layer; `area2` samples a chunk-sized area.
 - **TerrainConfig** (chapter file, ch09–16): terrain settings before biomes; replaced by `WorldConfig`.
 - **WorldConfig / Biome** (`biome.rs`, ch17): biomes chosen by temperature and humidity, each with height noise, surface/subsurface voxels and structures.
@@ -62,11 +62,12 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 
 - **GameMode** (`gamemode.rs`, ch07): survival/creative style movement modes.
 - **Raycast / DDA** (`raycast.rs`, ch08): voxel traversal to find the targeted voxel. Since ch22 `MeshPicker` checks mesh structures first.
-- **Inventory / hotbar** (`inventory.rs`, ch20): creative inventory grid and hotbar; items are `InventoryItem` (Voxel | Mesh, ch22).
+- **Inventory / hotbar** (`inventory.rs`, `inventory/creative.rs`, `inventory/hotbar.rs`, ch20): creative inventory grid and hotbar; items are `InventoryItem` (Voxel | Mesh, ch22).
 - **Editor** (`editor.rs`, `editor/`, ch12): egui_dock editor with an orbit camera; the game renders into the **game view** (`game_view.rs`), whose cursor is tracked by `GameCursor`.
 - **Telemetry** (`telemetry.rs`, ch11): axum websocket server streaming stats to `ws/telemetry.html`.
 - **Structure editor** (`src/structure_editor.rs`, ch21+): separate binary to build structures; works for ch22+ only.
-- **Save data** (ch14): chunk `.bin` files (wincode) in `savedata/world`, plus `world.bin` and settings JSON.
+- **Save data** (ch14): chunk `.bin` files (wincode) plus `world.bin` (and `world.json` since ch17) in the save directory; settings JSON in `savedata/settings`.
+- **Save directory** (`save_dir.rs`, ch14): where the world is loaded from and saved to; the optional command-line argument, or else `DEFAULT_SAVE_DIR` (`savedata/world`), which is wiped for a fresh world each run. `scripts/run-chapter.sh` uses `savedata/chapterNN`.
 
 ## Tutorial machinery
 

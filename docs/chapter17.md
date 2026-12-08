@@ -25,7 +25,7 @@ For caves we can use the 3D simplex noise algorithm.
 ### Steps performed
 
 1. **Add a generation phase.** `ChunkGenerationPhase` gets a `Caves` phase before `Structures` (ores are added before it later on), and `next()` is updated to match.
-   Saved chunks store the phase by variant index, so chunks saved before this change are stale: delete `savedata/world/chunk_*.bin`.
+   Saved chunks store the phase by variant index, so chunks saved before this change are stale: if you continue a world with a save-directory argument, delete its `chunk_*.bin` files (a plain `cargo run` starts fresh anyway).
 2. **Declare the neighbors each phase needs.** Phases do not all need the same chunks to be ready, so each phase now says which ones, using `ChunkGenerationPhase::neighbor_requirement()`.
    It returns a `NeighborRequirement { radius, diagonal }`: how many chunks away to look (0 is only the chunk itself), and whether chunks outside the same row or column count.
    - `Height` and `Caves` need nothing, because noise is a pure function of the world position, so the chunk only reads and writes itself.
@@ -73,7 +73,8 @@ The challenge is that the transition between two biomes must not be a cliff.
    Add more fields (ores, structures) when they are needed, not before.
 4. **Define `WorldConfig`.**
    It contains the `seed`, the `Climate` (both noise settings, and `blend`), and the `Vec<Biome>`.
-   It is serialized with serde to `savedata/world/world.json` next to the chunks, so every world can have its own settings.
+   It is serialized with serde to `world.json` in the save directory, next to the chunks, so every world can have its own settings.
+   A plain `cargo run` recreates it with the defaults, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit the `world.json` in it.
    `NoiseSettings` and `NoiseType` therefore derive `Serialize` and `Deserialize` (the struct with `#[serde(default)]`, so JSON only has to list what differs from the default).
    `WorldConfig::load_or_create` writes the defaults if there is no file yet, so there is something to edit.
    An invalid file is an error, instead of falling back to the defaults, because the terrain would no longer match the saved chunks.
@@ -98,7 +99,7 @@ The challenge is that the transition between two biomes must not be a cliff.
 - `climate` frequency decides the size of biomes. It should be much lower than the height frequency, otherwise biomes are smaller than the hills.
 - `blend` decides the width of the transition. `0` gives hard borders, and large values blend all biomes everywhere.
 - The temperature/humidity points decide how common each biome is: the more space around a point is closest to it, the larger the biome.
-- Existing chunks are saved, so delete `savedata/world/chunk_*.bin` to see a changed configuration.
+- Existing chunks are saved, so after editing `world.json` in your save directory, delete the `chunk_*.bin` files next to it to see the changed configuration.
 
 ## Ores
 
@@ -125,7 +126,7 @@ Ores might depend on the biome, so they come after.
    Like height and caves it needs no neighbors, because `contains` is a pure function of the world position, so clusters continue across chunk borders.
    It runs before the caves, so caves carve through ore like through any other stone, and cave walls can show ore, with no need to check for air.
    It only replaces `Stone` voxels, so ore does not appear on the surface.
-   As with the caves, the phase indices changed, so delete `savedata/world/chunk_*.bin`.
+   As with the caves, the phase indices changed, so delete the `chunk_*.bin` files of any world you continue.
 7. **Test it.** The tests check that every ore occurs, never outside its height range, that rarer ores are less common and ore is sparse overall, that ore voxels form clusters, and that the ores survive a JSON round trip.
 
 ### Tuning
