@@ -6,6 +6,7 @@ use std::{fs, path::Path};
 use bevy::platform::collections::HashMap;
 
 use bevy::prelude::*;
+#[cfg(since21)]
 use serde::{Deserialize, Serialize};
 
 /// Structures loaded from `assets/structures`.

@@ -81,6 +81,9 @@ fn draw_chunk_borders(settings: Res<DebugGizmos>, world: Res<VoxelWorld>, mut gi
                     sw + vec3(CHUNK_WIDTH as f32, 0.0, CHUNK_WIDTH as f32),
                     sw + vec3(CHUNK_WIDTH as f32, 0.0, 0.0),
                 ],
+                #[cfg(until12)]
+                Color::WHITE,
+                #[cfg(since13)]
                 chunk.generation_phase.color(),
             );
         }

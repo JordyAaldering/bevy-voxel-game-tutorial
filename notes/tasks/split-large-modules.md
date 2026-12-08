@@ -1,8 +1,8 @@
-# Fix the known build failures of chapters 1–17
+# Split large modules into smaller plugin modules
 
 Chapter: 23
 Status: open
-Request: fix the known build failures of chapters 1–17 listed in chapter-gates.md
+Request: Split `voxel_world.rs`, and other large modules, into smaller modules with their own plugins (TODO.md item 2)
 
 ## Plan
 

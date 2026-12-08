@@ -42,6 +42,11 @@ mod input_settings {
         #[default(0.0025)]
         #[inspector(min = 0.0001, max = 0.01)]
         pub mouse_sensitivity: f32,
+        /// Spectator flight speed in blocks per second. Read by `move_spectator`.
+        #[cfg(until06)]
+        #[default(15.0)]
+        #[inspector(min = 0.1, max = 20.0)]
+        pub move_speed: f32,
     }
 
     #[cfg(since14)]

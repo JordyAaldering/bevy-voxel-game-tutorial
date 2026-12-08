@@ -783,7 +783,7 @@ fn despawn_retired_chunks(
 
 #[cfg(all(since13, until16))]
 fn generate_chunk_height(chunk: &mut ChunkData, config: &TerrainConfig) {
-    let heights = config.height.area2(config.seed, chunk.coord.x, chunk.coord.z);
+    let heights = config.height.area2(config.seed, chunk.coord);
     for x in 0..CHUNK_WIDTH {
         for z in 0..CHUNK_WIDTH {
             let height = (heights[x + z * CHUNK_WIDTH] as i32 as usize).clamp(0, CHUNK_HEIGHT - 1);
@@ -925,7 +925,7 @@ fn generate_structures(coord: ChunkCoord, config: &TerrainConfig) -> Vec<WorldCo
     /// whose leaves overflow into three neighbouring chunks.
     const TREE_COLUMNS: [(usize, usize); 2] = [(CHUNK_WIDTH / 2, CHUNK_WIDTH / 2), (CHUNK_WIDTH - 1, CHUNK_WIDTH - 1)];
 
-    let heights = config.height.area2(config.seed, coord.x, coord.z);
+    let heights = config.height.area2(config.seed, coord);
     let mut origins = Vec::new();
     for (x, z) in TREE_COLUMNS {
         let world_x = coord.x * CHUNK_WIDTH as i32 + x as i32;
@@ -1277,10 +1277,10 @@ fn start_chunk_generation_tasks(
                             .ores
                             .iter()
                             .enumerate()
-                            .map(|(index, ore)| ore.noise_settings().area3(config.ore_seed(index), coord.x, coord.z))
+                            .map(|(index, ore)| ore.noise_settings().area3(config.ore_seed(index), coord))
                             .collect(),
                         ChunkGenerationPhase::Caves => {
-                            vec![config.caves.noise.area3(config.cave_seed(), coord.x, coord.z)]
+                            vec![config.caves.noise.area3(config.cave_seed(), coord)]
                         }
                         _ => Vec::new(),
                     };

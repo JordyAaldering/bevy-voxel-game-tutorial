@@ -61,11 +61,16 @@ All are registered with `rustc-check-cfg`, so a typo is a warning.
 
 ## Known issues
 
-`scripts/check-chapters.sh --all` on 2026-12-07: chapters 18–23 build, **1–17 fail**:
+`scripts/check-chapters.sh --all` on 2026-12-08: **all chapters 01–23 build** (0 errors). Remaining warnings, all
+dead code (`never used` / `never read` / `never constructed`). Most were hidden behind the old build errors:
 
-- ch01–11: `player.rs:7` imports `crate::GameCursor` / `GameViewport`, which only exist since ch12 (`game_view.rs`).
-- ch02–06: `player/player_input.rs:199` uses `InputSettings::move_speed`, which those chapters' settings lack.
-- ch09–17: `NoiseSettings::area2` became `area2(seed, coord: ChunkCoord)` without a gate; callers in ch09–12 chapter
-  files, `voxel_world.rs:786` (13–16), `:928` (16) and `:1280/1283` (17) still pass `(seed, x, z)`.
-- ch12: `debug_gizmos.rs:84` reads `generation_phase`, which `ChunkData` only has since ch13.
-- Warnings: ch16–20 unused `Deserialize`/`Serialize` import in `structure.rs:9`; ch18 has 41 dead-code warnings.
+- ch02–11: `DebugGizmos::chunk_borders` / `chunk_spawn_radius` never read (their systems are `since12`).
+- ch05–13: `VoxelWorld::generate_world` never read (`voxel_world.rs:38`); ch08–11: `ChunkData::has_entity` unused.
+- ch13–18 (24–40 warnings): generation-phase machinery in `chunk/phase.rs`, `chunk.rs` and `voxel_world.rs` that is
+  only wired up in later chapters; ch16: `Structures::tree`, `place_structure`; ch17–18: `biome.rs` seeds/fields,
+  `ore.rs` `noise_settings`; ch18: `noise/gpu.rs` `area3`.
+- ch19: `unpack` (`chapter19.rs:270`), `voxel_atlas.rs` `icons`/`icon`, `voxel_world.rs:63` `enabled`.
+- ch20–23: no warnings.
+
+These warnings are out of scope for the build fix (`notes/tasks/fix-ch01-17-builds.md`) and are deferred to a
+separate task.
