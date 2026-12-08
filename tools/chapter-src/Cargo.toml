@@ -1,0 +1,12 @@
+[package]
+name = "chapter-src"
+version = "0.1.0"
+edition = "2024"
+description = "Resolve the sinceNN/untilNN/onlyNN cfg gates of the voxel tutorial, and look up items and their docs."
+
+# Standalone: not part of the voxel crate's build.
+[workspace]
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit", "parsing", "printing"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }

@@ -1,0 +1,66 @@
+# Chapter gates: one codebase, every chapter
+
+## Goal
+
+The repository must build any past chapter by switching the bin path, and readers diff consecutive chapters to see
+what is new. So a change for chapter N must keep the behaviour of chapters < N and keep the diff of chapter N small.
+
+## Crate roots
+
+- `src/chapterNN.rs` (01–23) is each a complete `main` crate root with its own `mod ...;` list and
+  `use crate::{x::*, ...}`.
+- `Cargo.toml` has one `[[bin]] name = "main"` whose `path` picks the active chapter. `scripts/chapter.sh N` rewrites it.
+- Shared modules depend on items in whichever chapter file is the root (`use crate::*` / `crate::X`). Every chapter file
+  provides: `CHUNK_WIDTH`/`CHUNK_HEIGHT`, `mod voxel { VoxelType ... }` (inline from ch04), `is_focused`,
+  `game_view_captured` (ch12+), `TerrainConfig` (ch09–16), `SAVE_DIR`/`WorldSave`/`write_atomic`/`save_on_exit` (ch14+).
+- Chapter files stay minimal: config, plugin wiring, the `voxel` module (readers change it most, so voxel config such as
+  `BlockType::light_level` lives there). New logic goes into shared modules. Early chapters (ch04–07) still carry code
+  that was moved out in ch08.
+- Chapter files may be identical when all work is in shared modules or assets (ch20 and ch21 are byte-identical).
+- `src/structure_editor.rs` is a second bin, valid for ch22+: everything is inside `since22! { ... }` and a
+  `#[cfg(until21)] fn main()` prints an error. It has its own copy of the `voxel` module (keep it in sync, including
+  `#[cfg(since23)]` parts) and uses `CHUNK_WIDTH` 32, which ch23 lighting requires.
+- `src/noise_viewer.rs` is commented out in Cargo.toml. `examples/noise.rs` includes `opensimplex2s.rs` via `#[path]`.
+
+## Flags (build.rs)
+
+build.rs reads the chapter number from the bin path and emits, for n in 1..=30 (two digits):
+
+- `onlyNN` when active == n
+- `untilNN` when active <= n (inclusive)
+- `sinceNN` when active >= n (inclusive)
+
+All are registered with `rustc-check-cfg`, so a typo is a warning.
+
+## Conventions
+
+- Replace an old version in chapter N with an adjacent pair: `#[cfg(untilNN-1)]` old / `#[cfg(sinceNN)]` new
+  (e.g. `until22` / `since23`). Ranges: `#[cfg(all(since17, until18))]`. One chapter: `only16`.
+- Tests: `#[cfg(all(test, since19))]`.
+- Gate at the finest level that keeps the diff small: items, `impl` blocks, struct fields, enum variants, match arms,
+  function params, plugin-tuple entries, `#[cfg(..)] { block }` statements, `#[cfg_attr(untilNN, derive(..))]`,
+  `mod`/`pub use` lines in module roots.
+- Whole functions are often duplicated per version range instead of gated line by line when that reads better
+  (`ChunkGenerationPhase::next()`, `setup_chunk_material`, `generate_chunk_height`).
+- Assets are frozen per chapter by file name: `voxels_ch15.json` (until18) vs `voxels.json` (since19),
+  `tree_ch16.json` vs `tree.json`.
+- Changing a shared signature (like `NoiseSettings::area2`) needs gated versions of every caller in older chapters.
+  `scripts/check-chapters.sh --all` catches this.
+
+## Tools
+
+- `scripts/check-chapters.sh [N...|--all]`: compile chapters.
+- `scripts/chapter-diff.sh N`: diff of the expanded sources of N-1 and N. Gates on unknown predicates (features,
+  target) are kept as-is. Code inside macros is only resolved when the macro body is a comma-separated expression list
+  (`vec!`, `format!`); `bsn!` and similar bodies are left untouched.
+
+## Known issues
+
+`scripts/check-chapters.sh --all` on 2026-12-07: chapters 18–23 build, **1–17 fail**:
+
+- ch01–11: `player.rs:7` imports `crate::GameCursor` / `GameViewport`, which only exist since ch12 (`game_view.rs`).
+- ch02–06: `player/player_input.rs:199` uses `InputSettings::move_speed`, which those chapters' settings lack.
+- ch09–17: `NoiseSettings::area2` became `area2(seed, coord: ChunkCoord)` without a gate; callers in ch09–12 chapter
+  files, `voxel_world.rs:786` (13–16), `:928` (16) and `:1280/1283` (17) still pass `(seed, x, z)`.
+- ch12: `debug_gizmos.rs:84` reads `generation_phase`, which `ChunkData` only has since ch13.
+- Warnings: ch16–20 unused `Deserialize`/`Serialize` import in `structure.rs:9`; ch18 has 41 dead-code warnings.
