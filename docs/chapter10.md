@@ -36,3 +36,8 @@ Turns out, the video was wrong (the title of the video has been renamed accordin
 That just goes to show you shouldn't blindly trust the first bit of information you find.
 Still, the approach is valid and elegant, and can work very well here.
 This won't work for more complicated systems, like mob forms or redstone circuits.
+
+## More efficient meshes?
+
+Not implemented yet, but now might be a good point to implement mesh simplification.
+When faces of the same voxel type are adjacent, like a flat area of grass, their faces can be merged into a single quad.

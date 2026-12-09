@@ -88,10 +88,15 @@ pub(super) fn setup_chunk_material(
     #[cfg(until22)]
     let material = materials.add(base);
     #[cfg(since23)]
-    let material = materials.add(ChunkLightMaterial {
-        base,
-        extension: ChunkLightExtension::default(),
-    });
-
+    let material = {
+        #[allow(unused_mut)]
+        let mut extension = ChunkLightExtension::default();
+        #[cfg(since24)]
+        {
+            extension.sun_depth_texture =
+                Some(images.add(crate::sky::sun_depth_image(1, 1, "sun shadow material placeholder")));
+        }
+        materials.add(ChunkLightMaterial { base, extension })
+    };
     commands.insert_resource(ChunkMaterial(material));
 }

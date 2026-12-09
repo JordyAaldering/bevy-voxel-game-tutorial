@@ -1,16 +1,14 @@
+use crate::sky::ChunkLightMaterial;
 use crate::sky::TimeOfDay;
+use crate::voxel_world::ChunkMaterial;
 use crate::{PlacedMesh, Player};
 
-use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::camera::ScalingMode;
 use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::core_pipeline::Core3dSystems;
 use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::core_pipeline::schedule::Core3d;
-use bevy::image::ImageCompareFunction;
-use bevy::image::ImageSampler;
-use bevy::image::ImageSamplerDescriptor;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::camera::ExtractedCamera;
@@ -21,8 +19,6 @@ use bevy::render::render_resource::Extent3d;
 use bevy::render::render_resource::Origin3d;
 use bevy::render::render_resource::TexelCopyTextureInfo;
 use bevy::render::render_resource::TextureAspect;
-use bevy::render::render_resource::TextureDimension;
-use bevy::render::render_resource::TextureFormat;
 use bevy::render::renderer::RenderContext;
 use bevy::render::renderer::ViewQuery;
 use bevy::render::texture::GpuImage;
@@ -141,20 +137,8 @@ impl ExtractResource<RenderApp> for SunDepthTarget {
 /// The bootstrap transform uses noon above the origin; PostUpdate replaces it
 /// with the player-centred time-of-day orbit before rendering.
 fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image>>, config: Res<SunShadowConfig>) {
-    let extent = Extent3d {
-        width: config.resolution,
-        height: config.resolution,
-        depth_or_array_layers: 1,
-    };
-    let mut depth_image =
-        Image::new_uninit(extent, TextureDimension::D2, TextureFormat::Depth32Float, RenderAssetUsages::default());
-    depth_image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        label: Some("sun shadow depth image sampler".to_owned()),
-        compare: Some(ImageCompareFunction::Always),
-        ..ImageSamplerDescriptor::default()
-    });
-
-    let handle = images.add(depth_image);
+    let handle =
+        images.add(crate::sky::sun_depth_image(config.resolution, config.resolution, "sun shadow depth image sampler"));
     commands.insert_resource(SunDepthTarget {
         handle,
         resolution: config.resolution,
@@ -186,7 +170,6 @@ fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image
         RenderLayers::layer(1),
     ));
 }
-
 /// Returns the sun's direction away from the player for a time-of-day fraction.
 ///
 /// The fraction wraps at one full day. Midnight (`0`) is -Y, noon (`0.5`) is +Y,
@@ -215,16 +198,51 @@ fn sun_camera_transform(player: Vec3, fraction: f32, shadow_distance: f32) -> Tr
 /// continues below the horizon at night, matching TimeOfDay's signed sun height.
 fn follow_player(
     player: Single<&Transform, With<Player>>,
-    mut sun_camera: Single<&mut Transform, (With<SunShadowCamera>, Without<Player>)>,
+    mut sun_camera: Single<(&mut Transform, &Projection), (With<SunShadowCamera>, Without<Player>)>,
     config: Res<SunShadowConfig>,
     time_of_day: Res<TimeOfDay>,
+    depth_target: Res<SunDepthTarget>,
+    chunk_material: Res<ChunkMaterial>,
+    mut materials: ResMut<Assets<ChunkLightMaterial>>,
 ) {
-    **sun_camera = sun_camera_transform(player.translation, time_of_day.fraction, config.shadow_distance);
+    let (camera_transform, camera_projection) = &mut *sun_camera;
+    **camera_transform = sun_camera_transform(player.translation, time_of_day.fraction, config.shadow_distance);
+    let view_projection = sun_view_projection(camera_transform, camera_projection);
+
+    let Some(material) = materials.get(&chunk_material.0) else {
+        return;
+    };
+    if !sun_material_inputs_changed(material, &depth_target.handle, view_projection) {
+        return;
+    }
+    if let Some(mut material) = materials.get_mut(&chunk_material.0) {
+        material.extension.sun_depth_texture = Some(depth_target.handle.clone());
+        material.extension.sun_view_projection = view_projection;
+    }
 }
 
+/// Converts a camera transform and projection into clip space without changing Bevy's reverse-Z matrix.
+///
+/// The local transform is authoritative here, avoiding a frame of transform-propagation lag.
+fn sun_view_projection(transform: &Transform, projection: &Projection) -> Mat4 {
+    projection.get_clip_from_view() * transform.to_matrix().inverse()
+}
+
+/// Returns whether the sun handle or view-projection matrix requires a material update.
+///
+/// Exact comparison prevents unnecessary material invalidation while the orbit is unchanged.
+fn sun_material_inputs_changed(
+    material: &ChunkLightMaterial,
+    depth_handle: &Handle<Image>,
+    view_projection: Mat4,
+) -> bool {
+    material.extension.sun_depth_texture.as_ref() != Some(depth_handle)
+        || material.extension.sun_view_projection != view_projection
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sky::ChunkLightExtension;
 
     const EPSILON: f32 = 1e-5;
 
@@ -270,6 +288,53 @@ mod tests {
             assert!(transform.rotation.is_finite());
             assert!((transform.rotation.length() - 1.0).abs() <= EPSILON);
         }
+    }
+
+    #[test]
+    fn sun_matrix_places_player_at_reverse_z_midpoint() {
+        let player = Vec3::new(12.0, -3.0, 7.0);
+        let projection = Projection::Orthographic(OrthographicProjection {
+            near: 0.0,
+            far: 128.0,
+            area: Rect::from_center_half_size(Vec2::ZERO, Vec2::splat(64.0)),
+            ..OrthographicProjection::default_3d()
+        });
+        let matrix = sun_view_projection(&sun_camera_transform(player, 0.5, 64.0), &projection);
+
+        assert_vec3_approx(matrix.project_point3(player), Vec3::new(0.0, 0.0, 0.5));
+        assert!(matrix.project_point3(player + Vec3::Y * 32.0).z > 0.5);
+        assert!(matrix.project_point3(player - Vec3::Y * 32.0).z < 0.5);
+    }
+
+    #[test]
+    fn noon_sun_matrix_uses_cardinal_transform() {
+        let player = Vec3::new(4.0, 5.0, 6.0);
+        let projection = Projection::Orthographic(OrthographicProjection {
+            near: 0.0,
+            far: 128.0,
+            area: Rect::from_center_half_size(Vec2::ZERO, Vec2::splat(64.0)),
+            ..OrthographicProjection::default_3d()
+        });
+        let matrix = sun_view_projection(&sun_camera_transform(player, 0.5, 64.0), &projection);
+
+        assert_vec3_approx(matrix.project_point3(player), Vec3::new(0.0, 0.0, 0.5));
+        assert!(matrix.project_point3(player + Vec3::Y).z > 0.5);
+    }
+
+    #[test]
+    fn unchanged_sun_inputs_do_not_request_material_update() {
+        let handle = Handle::<Image>::default();
+        let material = ChunkLightMaterial {
+            base: StandardMaterial::default(),
+            extension: ChunkLightExtension {
+                sun_view_projection: Mat4::IDENTITY,
+                sun_depth_texture: Some(handle.clone()),
+                ..ChunkLightExtension::default()
+            },
+        };
+
+        assert!(!sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::ZERO));
     }
 
     #[test]
