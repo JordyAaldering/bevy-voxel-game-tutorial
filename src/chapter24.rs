@@ -21,6 +21,8 @@ mod screenshot;
 mod settings;
 mod sky;
 mod structure;
+#[cfg(since24)]
+mod sun_shadow;
 mod telemetry;
 mod voxel_atlas;
 mod voxel_world;
@@ -31,6 +33,9 @@ use crate::{
     save_dir::*, screenshot::*, settings::*, sky::*, structure::*, telemetry::*, voxel::*, voxel_atlas::*,
     voxel_world::*,
 };
+
+#[cfg(since24)]
+use crate::sun_shadow::*;
 
 use std::{
     fs, io,
@@ -411,8 +416,15 @@ fn main() -> AppExit {
             GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,
-            SkyPlugin,
-            MeshStructurePlugin,
+            (
+                SkyPlugin,
+                #[cfg(since24)]
+                SunShadowPlugin {
+                    shadow_distance: 64.0,
+                    resolution: 1024,
+                },
+                MeshStructurePlugin,
+            ),
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
