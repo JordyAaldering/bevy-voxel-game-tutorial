@@ -3,6 +3,7 @@ mod chunk;
 mod chunk_neighbors;
 mod coords;
 mod debug_gizmos;
+mod debug_shaders;
 mod editor;
 mod game_view;
 mod gamemode;
@@ -27,9 +28,9 @@ mod voxel_atlas;
 mod voxel_world;
 
 use crate::{
-    biome::*, chunk::*, chunk_neighbors::*, coords::*, debug_gizmos::*, editor::*, game_view::*, gamemode::*,
-    inventory::*, light::*, mesh_structure::*, meshdata::*, noise::*, ore::*, physics::*, player::*, raycast::*,
-    save_dir::*, screenshot::*, settings::*, sky::*, structure::*, sun_shadow::*, telemetry::*, voxel::*,
+    biome::*, chunk::*, chunk_neighbors::*, coords::*, debug_gizmos::*, debug_shaders::*, editor::*, game_view::*,
+    gamemode::*, inventory::*, light::*, mesh_structure::*, meshdata::*, noise::*, ore::*, physics::*, player::*,
+    raycast::*, save_dir::*, screenshot::*, settings::*, sky::*, structure::*, sun_shadow::*, telemetry::*, voxel::*,
     voxel_atlas::*, voxel_world::*,
 };
 
@@ -376,6 +377,7 @@ fn main() -> AppExit {
             ScreenshotPlugin::default(),
             SettingsPlugin::default(),
             DebugGizmosPlugin::default(),
+            DebugShadersPlugin,
             GameModePlugin::default(),
             PlayerPlugin::default(),
             PhysicsPlugin::default(),

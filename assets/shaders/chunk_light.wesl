@@ -112,17 +112,19 @@ fn fragment(
         pbr_input.material.base_color
     );
 
-    // x is the block light, y the sky light, both normalised
-    let level = max(in.uv_b.x, in.uv_b.y * chunk_light.sun_intensity);
-    let brightness = max(MIN_BRIGHTNESS, exp2(-(1.0 - level) * LEVELS * FALLOFF_PER_LEVEL));
-    let shading = face_shading(normalize(in.world_normal));
     var shadow_visibility = 1.0;
     @if(SUN_SHADOW_INPUTS) {
         shadow_visibility = sun_shadow_visibility(in.world_position.xyz, in.world_normal);
     }
 
+    // x is the block light, y the sky light, both normalised.
+    // Shadows attenuate sky light without dimming block light or the night floor.
+    let sky_light = in.uv_b.y * chunk_light.sun_intensity * shadow_visibility;
+    let level = max(in.uv_b.x, sky_light);
+    let brightness = max(MIN_BRIGHTNESS, exp2(-(1.0 - level) * LEVELS * FALLOFF_PER_LEVEL));
+    let shading = face_shading(normalize(in.world_normal));
+
     var out: FragmentOutput;
-    // Step 8 consumes shadow_visibility for sky light only; this step preserves output.
     out.color = vec4<f32>(base_color.rgb * brightness * shading, base_color.a);
     // Still applies fog and other post-lighting effects
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
