@@ -43,7 +43,6 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use serde::{Deserialize, Serialize};
 use wincode::{SchemaRead, SchemaWrite};
 
 pub const CHUNK_WIDTH: usize = 32;
@@ -53,6 +52,9 @@ pub const CHUNK_HEIGHT: usize = 64;
 const DEFAULT_SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/world");
 
 mod voxel {
+    use serde::{Deserialize, Serialize};
+    use wincode::{SchemaRead, SchemaWrite};
+
     /// A compact representation of a voxel type.
     ///
     /// A voxel can represent air, a block type, or a terrain type. These categories
@@ -94,7 +96,7 @@ mod voxel {
     #[repr(transparent)]
     pub struct VoxelType(u16);
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
     #[serde(rename_all = "lowercase")]
     pub enum VoxelTypeItem {
         Air,
@@ -121,10 +123,10 @@ mod voxel {
         PartialEq,
         Eq,
         Hash,
-        wincode::SchemaWrite,
-        wincode::SchemaRead,
-        serde::Serialize,
-        serde::Deserialize,
+        SchemaWrite,
+        SchemaRead,
+        Serialize,
+        Deserialize,
     )]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
@@ -183,10 +185,10 @@ mod voxel {
         PartialEq,
         Eq,
         Hash,
-        wincode::SchemaWrite,
-        wincode::SchemaRead,
-        serde::Serialize,
-        serde::Deserialize,
+        SchemaWrite,
+        SchemaRead,
+        Serialize,
+        Deserialize,
     )]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
@@ -348,7 +350,7 @@ impl BlockType {
 }
 
 /// Global world state, stored in `world.bin`.
-#[derive(wincode::SchemaWrite, wincode::SchemaRead)]
+#[derive(SchemaWrite, SchemaRead)]
 struct WorldSave {
     player_position: [f32; 3],
     player_rotation: [f32; 4],
@@ -400,6 +402,8 @@ fn main() -> AppExit {
             PlayerPlugin::default(),
             PhysicsPlugin::default(),
             VoxelWorldPlugin::default(),
+        ))
+        .add_plugins((
             GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,

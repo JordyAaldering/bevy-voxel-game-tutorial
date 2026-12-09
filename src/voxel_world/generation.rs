@@ -7,6 +7,21 @@
 use super::worldgen::*;
 use super::*;
 
+#[cfg(since24)]
+use bevy::camera::visibility::RenderLayers;
+
+/// Returns the views in which both chunk mesh halves must render.
+///
+/// Explicit layer 0 keeps the mesh in the ordinary world camera while layer 1
+/// lets the same geometry participate in the sun depth view. `RenderLayers` is
+/// read from each renderable entity and is not inherited through `ChildOf`, so
+/// callers attach this component directly to the mesh children. Constructing
+/// the two-layer bitset is constant-time and does not duplicate mesh assets.
+#[cfg(since24)]
+fn chunk_mesh_render_layers() -> RenderLayers {
+    RenderLayers::layer(0).with(1)
+}
+
 pub(super) fn on_chunk_data_changed(
     event: On<ChunkDataChanged>,
     chunks: Query<&Chunk>,
@@ -211,6 +226,8 @@ pub(super) fn poll_chunk_generation_tasks(
                                 Name::new("Voxels mesh"),
                                 Mesh3d(meshes.add(voxels)),
                                 MeshMaterial3d(material.0.clone()),
+                                #[cfg(since24)]
+                                chunk_mesh_render_layers(),
                                 ChildOf(entity),
                             ))
                             .id();
@@ -220,6 +237,8 @@ pub(super) fn poll_chunk_generation_tasks(
                                 Name::new("Terrain mesh"),
                                 Mesh3d(meshes.add(terrain)),
                                 MeshMaterial3d(material.0.clone()),
+                                #[cfg(since24)]
+                                chunk_mesh_render_layers(),
                                 ChildOf(entity),
                             ))
                             .id();
@@ -476,5 +495,24 @@ pub(super) fn start_chunk_generation_tasks(
         };
 
         commands.entity(entity).insert(ChunkGenerationTask(task));
+    }
+}
+
+#[cfg(all(test, since24))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_mesh_layers_cover_world_and_sun_views() {
+        let layers = chunk_mesh_render_layers();
+
+        assert!(layers.intersects(&RenderLayers::layer(0)));
+        assert!(layers.intersects(&RenderLayers::layer(1)));
+        assert!(!layers.intersects(&RenderLayers::layer(2)));
+
+        // Bevy treats an absent component as this layer-0-only default.
+        let default_layers = RenderLayers::default();
+        assert!(default_layers.intersects(&RenderLayers::layer(0)));
+        assert!(!default_layers.intersects(&RenderLayers::layer(1)));
     }
 }

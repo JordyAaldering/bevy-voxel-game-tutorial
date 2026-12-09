@@ -89,9 +89,10 @@ struct SunShadowConfig {
 
 /// Identifies the camera whose transient depth buffer is copied.
 ///
-/// Its render layer keeps ordinary chapter geometry out of this bootstrap view.
-/// Main-world queries use this marker, while render-world selection stays private
-/// to the camera order documented in copy_sun_depth.
+/// Layer 1 is the explicit caster layer: voxel and terrain chunk mesh children
+/// join it directly, while ordinary geometry and structures remain excluded.
+/// Main-world queries use this marker, while render-world selection stays
+/// private to the camera order documented in copy_sun_depth.
 #[derive(Component)]
 struct SunShadowCamera;
 
@@ -118,6 +119,8 @@ impl ExtractResource<RenderApp> for SunDepthTarget {
 ///
 /// RenderTarget::None is intentional: Camera3d image targets normally provide a
 /// color attachment, while this view uses Bevy's internal depth attachment only.
+/// Direct RenderLayers 0+1 membership on chunk mesh children lets this layer-1
+/// camera render the same handles as the ordinary view without copying geometry.
 /// The bootstrap transform uses noon above the origin; PostUpdate replaces it
 /// with the player-centred time-of-day orbit before rendering.
 fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image>>, config: Res<SunShadowConfig>) {
