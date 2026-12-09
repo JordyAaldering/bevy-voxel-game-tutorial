@@ -238,3 +238,10 @@ fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
 Bevy provides a cleaner solution: [run conditions](https://bevy-cheatbook.github.io/programming/run-conditions.html).
 When adding the systems, we can attach a condition that determines whether they should run using `(a, b).run_if(is_focused)`.
 Bevy then runs systems _a_ and _b_ only when the condition is satisfied, keeping their logic separate from the question of whether they should execute.
+
+## Bevy design tips
+
+Bevy has a bunch of other useful features that go much further than simple run conditions.
+Currently, I track a bunch in [features](features).
+You might want to skim through the list to get an idea of what is possible in Bevy.
+I'll also be using and explaining features when they become relevant.

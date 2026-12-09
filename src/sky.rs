@@ -43,7 +43,7 @@ impl Default for TimeOfDay {
     fn default() -> Self {
         Self {
             fraction: 0.5,
-            day_length: 20.0 * 60.0,
+            day_length: 30.0, // 20.0 * 60.0,
             paused: false,
         }
     }

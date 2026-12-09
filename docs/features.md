@@ -1,11 +1,49 @@
-# Cool Bevy features
+# Cool Bevy Features
 
-Useful Bevy features from recent releases, chosen for what they could add to this tutorial.
-Features the chapters already cover are listed at the top so they are not repeated.
-Each feature names the release that introduced it and suggests a chapter where it could fit.
+TODO: need to write this as a subsection for each feature, followed by a short description of what it is and when it is useful, as well as potentially a short example.
 
-Release notes: [0.20](https://bevy.org/news/bevy-0-20/), [0.19](https://bevy.org/news/bevy-0-19/), [0.18](https://bevy.org/news/bevy-0-18/), [0.17](https://bevy.org/news/bevy-0-17/).
-Check API names against docs.rs before using them. Some were taken from summaries of the release notes.
+---
+
+# Copied from chapter 2, need to clean up
+
+## Run conditions and chaining
+
+## Fallible systems
+
+Another useful feature are fallible systems.
+Systems can return a result, which makes those systems ergonomic to code with [`context`](https://bevy.org/news/bevy-0-20/#bevy-error-context-messages) and the `?` operator, and allows Bevy to handle errors gracefully.
+This is useful for the new screenshotting system, which can fail if, for example, a file could not be created.
+Rather than having to `unwrap` the result, or manually handle the error, we can return a `Result` and let Bevy deal with it.
+
+## Plugins
+
+A good way to avoid entanglement is to group systems into plugins.
+Ideally, only the plugin constructor is globally available.
+
+However, systems often need to communicate information to each other.
+For this we can define resources or components that live outside of those communicating plugins.
+
+## Instantiating resources using `FromWorld`
+
+Useful when:
+- A resource can initialize itself from resources already present in the World.
+- Its dependencies are stable and guaranteed to exist.
+- Initialization is synchronous.
+- You don't need to control initialization order beyond plugin/resource setup.
+
+Otherwise, it is better to use a schedule.
+
+## Custom schedules
+
+A common issue during development are hidden dependencies between systems.
+These can be hard to debug, because the order can change.
+For some added safety, and to make intentions clear, we can add new schedules.
+For example, we can add a schedule that always runs before start, which is responsible for initializing assets and resources.
+
+## State control
+
+---
+
 
 ## Already covered
 
