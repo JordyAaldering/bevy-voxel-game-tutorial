@@ -68,7 +68,7 @@ impl Plugin for SunShadowPlugin {
         })
         .add_plugins(ExtractResourcePlugin::<SunDepthTarget>::default())
         .add_systems(Startup, spawn_sun_shadow_view)
-        .add_systems(PostUpdate, follow_player);
+        .add_systems(PostUpdate, follow_player.before(TransformSystems::Propagate));
 
         app.get_sub_app_mut(RenderApp)
             .expect("render app should exist when SunShadowPlugin follows DefaultPlugins")
@@ -170,8 +170,9 @@ fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image
 /// Moves the sun view with the player root while preserving its fixed rotation.
 ///
 /// Querying Player rather than PlayerCamera excludes the eye offset and look
-/// direction. The O(1) translation runs after gameplay motion; time-of-day rotation
-/// is deliberately deferred to a later step.
+/// direction. Running before transform propagation ensures render extraction sees
+/// the updated GlobalTransform in the same frame. The O(1) translation follows
+/// gameplay motion; time-of-day rotation is deliberately deferred to a later step.
 fn follow_player(
     player: Single<&Transform, With<Player>>,
     mut sun_camera: Single<&mut Transform, (With<SunShadowCamera>, Without<Player>)>,

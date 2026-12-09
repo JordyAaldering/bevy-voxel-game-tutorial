@@ -21,7 +21,6 @@ mod screenshot;
 mod settings;
 mod sky;
 mod structure;
-#[cfg(since24)]
 mod sun_shadow;
 mod telemetry;
 mod voxel_atlas;
@@ -30,12 +29,9 @@ mod voxel_world;
 use crate::{
     biome::*, chunk::*, chunk_neighbors::*, coords::*, debug_gizmos::*, editor::*, game_view::*, gamemode::*,
     inventory::*, light::*, mesh_structure::*, meshdata::*, noise::*, ore::*, physics::*, player::*, raycast::*,
-    save_dir::*, screenshot::*, settings::*, sky::*, structure::*, telemetry::*, voxel::*, voxel_atlas::*,
-    voxel_world::*,
+    save_dir::*, screenshot::*, settings::*, sky::*, structure::*, sun_shadow::*, telemetry::*, voxel::*,
+    voxel_atlas::*, voxel_world::*,
 };
-
-#[cfg(since24)]
-use crate::sun_shadow::*;
 
 use std::{
     fs, io,
@@ -47,6 +43,8 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
+use serde::{Deserialize, Serialize};
+use wincode::{SchemaRead, SchemaWrite};
 
 pub const CHUNK_WIDTH: usize = 32;
 pub const CHUNK_HEIGHT: usize = 64;
@@ -92,18 +90,7 @@ mod voxel {
     ///
     /// An occupied voxel is part of a mesh structure, such as a tree. It is invisible,
     /// but solid, and its payload points to the origin of that structure.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        PartialEq,
-        Eq,
-        Hash,
-        wincode::SchemaWrite,
-        wincode::SchemaRead,
-        serde::Serialize,
-        serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SchemaWrite, SchemaRead, Serialize, Deserialize)]
     #[repr(transparent)]
     pub struct VoxelType(u16);
 
@@ -416,15 +403,12 @@ fn main() -> AppExit {
             GpuPlugin::default(),
             CreativeInventoryPlugin,
             HotbarPlugin,
-            (
-                SkyPlugin,
-                #[cfg(since24)]
-                SunShadowPlugin {
-                    shadow_distance: 64.0,
-                    resolution: 1024,
-                },
-                MeshStructurePlugin,
-            ),
+            SkyPlugin,
+            SunShadowPlugin {
+                shadow_distance: 64.0,
+                resolution: 1024,
+            },
+            MeshStructurePlugin,
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
         .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
