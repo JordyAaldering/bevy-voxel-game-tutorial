@@ -1,4 +1,5 @@
 use crate::Player;
+use crate::sky::TimeOfDay;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
@@ -117,9 +118,8 @@ impl ExtractResource<RenderApp> for SunDepthTarget {
 ///
 /// RenderTarget::None is intentional: Camera3d image targets normally provide a
 /// color attachment, while this view uses Bevy's internal depth attachment only.
-/// The bootstrap transform points straight down from above the origin; PostUpdate
-/// recentres it on the player before rendering. Later time-of-day rotation is not
-/// mixed into this setup.
+/// The bootstrap transform uses noon above the origin; PostUpdate replaces it
+/// with the player-centred time-of-day orbit before rendering.
 fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image>>, config: Res<SunShadowConfig>) {
     let extent = Extent3d {
         width: config.resolution,
@@ -144,7 +144,7 @@ fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image
     commands.spawn((
         Camera3d::default(),
         SunShadowCamera,
-        Transform::from_xyz(0.0, config.shadow_distance, 0.0).looking_at(Vec3::ZERO, Vec3::NEG_Z),
+        Transform::from_xyz(0.0, config.shadow_distance, 0.0).looking_at(Vec3::ZERO, Vec3::Z),
         Projection::Orthographic(OrthographicProjection {
             near: 0.0,
             far: diameter,
@@ -167,18 +167,90 @@ fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image
     ));
 }
 
-/// Moves the sun view with the player root while preserving its fixed rotation.
+/// Returns the sun's direction away from the player for a time-of-day fraction.
+///
+/// The fraction wraps at one full day. Midnight (`0`) is -Y, noon (`0.5`) is +Y,
+/// and the quarter-day horizon points use +X/-X. Keeping the signed night half
+/// gives the camera a continuous orbit, at O(1) cost.
+fn sun_from_player(fraction: f32) -> Vec3 {
+    let angle = fraction.rem_euclid(1.0) * std::f32::consts::TAU;
+    Vec3::new(angle.sin(), -angle.cos(), 0.0)
+}
+
+/// Builds a sun camera transform one shadow distance from and aimed at `player`.
+///
+/// The fixed +Z camera up is perpendicular to the x-y orbit, avoiding a
+/// singular rotation at noon and midnight. The existing orthographic near/far
+/// range covers one distance on either side of the target.
+fn sun_camera_transform(player: Vec3, fraction: f32, shadow_distance: f32) -> Transform {
+    let camera = player + shadow_distance * sun_from_player(fraction);
+    Transform::from_translation(camera).looking_at(player, Vec3::Z)
+}
+
+/// Moves and rotates the sun view around the player root for the current time.
 ///
 /// Querying Player rather than PlayerCamera excludes the eye offset and look
 /// direction. Running before transform propagation ensures render extraction sees
-/// the updated GlobalTransform in the same frame. The O(1) translation follows
-/// gameplay motion; time-of-day rotation is deliberately deferred to a later step.
+/// the complete updated GlobalTransform in the same frame. The orbit also
+/// continues below the horizon at night, matching TimeOfDay's signed sun height.
 fn follow_player(
     player: Single<&Transform, With<Player>>,
     mut sun_camera: Single<&mut Transform, (With<SunShadowCamera>, Without<Player>)>,
     config: Res<SunShadowConfig>,
+    time_of_day: Res<TimeOfDay>,
 ) {
-    sun_camera.translation = player.translation + Vec3::Y * config.shadow_distance;
+    **sun_camera = sun_camera_transform(player.translation, time_of_day.fraction, config.shadow_distance);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EPSILON: f32 = 1e-5;
+
+    fn assert_vec3_approx(actual: Vec3, expected: Vec3) {
+        assert!((actual - expected).length() <= EPSILON, "expected {expected:?}, got {actual:?}");
+    }
+
+    #[test]
+    fn sun_orbit_has_expected_cardinal_directions() {
+        assert_vec3_approx(sun_from_player(0.0), Vec3::NEG_Y);
+        assert_vec3_approx(sun_from_player(0.25), Vec3::X);
+        assert_vec3_approx(sun_from_player(0.5), Vec3::Y);
+        assert_vec3_approx(sun_from_player(0.75), Vec3::NEG_X);
+    }
+
+    #[test]
+    fn equivalent_wrapped_fractions_match() {
+        for fraction in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+            assert_vec3_approx(sun_from_player(fraction), Vec3::NEG_Y);
+        }
+    }
+
+    #[test]
+    fn sun_camera_orbits_player_and_looks_along_sunlight() {
+        let player = Vec3::new(12.0, -3.0, 7.0);
+        let distance = 64.0;
+
+        for fraction in [0.0, 0.25, 0.5, 0.75] {
+            let transform = sun_camera_transform(player, fraction, distance);
+            let direction = sun_from_player(fraction);
+            assert_vec3_approx(transform.translation, player + distance * direction);
+
+            let forward = transform.rotation * Vec3::NEG_Z;
+            assert_vec3_approx(forward, -direction);
+            assert_vec3_approx(transform.rotation * Vec3::Y, Vec3::Z);
+        }
+    }
+
+    #[test]
+    fn noon_and_midnight_rotations_are_finite_and_non_degenerate() {
+        for fraction in [0.0, 0.5] {
+            let transform = sun_camera_transform(Vec3::ZERO, fraction, 64.0);
+            assert!(transform.rotation.is_finite());
+            assert!((transform.rotation.length() - 1.0).abs() <= EPSILON);
+        }
+    }
 }
 
 /// Copies only the sun camera's transient prepass depth into the persistent image.
