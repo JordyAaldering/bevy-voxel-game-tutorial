@@ -15,7 +15,7 @@ pub type ChunkLightMaterial = ExtendedMaterial<StandardMaterial, ChunkLightExten
 #[cfg(since24)]
 pub fn sun_depth_image(width: u32, height: u32, label: &str) -> Image {
     use bevy::asset::RenderAssetUsages;
-    use bevy::image::{ImageCompareFunction, ImageSampler, ImageSamplerDescriptor};
+    use bevy::image::{ImageAddressMode, ImageCompareFunction, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
     let mut image = Image::new_uninit(
@@ -30,7 +30,13 @@ pub fn sun_depth_image(width: u32, height: u32, label: &str) -> Image {
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         label: Some(label.to_owned()),
-        compare: Some(ImageCompareFunction::Always),
+        address_mode_u: ImageAddressMode::ClampToEdge,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        address_mode_w: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Nearest,
+        compare: Some(ImageCompareFunction::GreaterEqual),
         ..ImageSamplerDescriptor::default()
     });
     image
