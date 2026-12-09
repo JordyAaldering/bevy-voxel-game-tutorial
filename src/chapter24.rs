@@ -116,18 +116,7 @@ mod voxel {
         }
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        PartialEq,
-        Eq,
-        Hash,
-        SchemaWrite,
-        SchemaRead,
-        Serialize,
-        Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SchemaWrite, SchemaRead, Serialize, Deserialize)]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
     pub enum BlockType {
@@ -178,18 +167,7 @@ mod voxel {
         }
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        PartialEq,
-        Eq,
-        Hash,
-        SchemaWrite,
-        SchemaRead,
-        Serialize,
-        Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SchemaWrite, SchemaRead, Serialize, Deserialize)]
     #[serde(rename_all = "lowercase")]
     #[repr(u16)]
     pub enum TerrainType {
@@ -408,10 +386,7 @@ fn main() -> AppExit {
             CreativeInventoryPlugin,
             HotbarPlugin,
             SkyPlugin,
-            SunShadowPlugin {
-                shadow_distance: 64.0,
-                resolution: 1024,
-            },
+            SunShadowPlugin::default(),
             MeshStructurePlugin,
         ))
         .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))

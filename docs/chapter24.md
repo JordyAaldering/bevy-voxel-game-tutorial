@@ -23,7 +23,7 @@ This produces a shadow shaped like a tree's actual canopy without projecting or 
    and dual-layer membership survive. The sun view's frustum and each mesh's AABB still select only nearby loaded chunk
    geometry. This step only fills depth: it does not sample it, alter materials or shaders, or create visible shadows or
    another light.
-4. Render mesh structures and other shadow-casting entities into the same sun view.
+4. Render mesh structures and other shadow-casting entities into the same sun view. `RenderLayers` are not inherited through a scene hierarchy, so the sync system tags the actual `Mesh3d` descendants with layers 0 and 1. A placed mesh root and an explicitly marked `SunShadowCaster` hierarchy are handled the same way. Newly spawned glTF descendants are discovered after an asynchronous scene finishes loading, while a marker added to an existing hierarchy triggers a one-time subtree traversal. This preserves the exact mesh and material assets, including their transforms, and keeps the current camera-only player excluded until it has visible geometry. This step still only records depth and does not sample it or create visible shadows.
 5. Give cutout materials a matching depth pass that discards transparent pixels, so leaves cast shadows with the holes in their textures rather than as solid quads.
 6. Pass the shadow texture and its view-projection matrix to the chunk-light material.
 7. In the fragment shader, transform the world position into sun space and sample the shadow depth, with suitable bias and filtering to avoid self-shadowing artifacts.

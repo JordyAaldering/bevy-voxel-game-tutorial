@@ -1,10 +1,10 @@
-use crate::Player;
 use crate::sky::TimeOfDay;
+use crate::{PlacedMesh, Player};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::camera::ScalingMode;
-use bevy::camera::visibility::RenderLayers;
+use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::core_pipeline::Core3dSystems;
 use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::core_pipeline::schedule::Core3d;
@@ -69,13 +69,30 @@ impl Plugin for SunShadowPlugin {
         })
         .add_plugins(ExtractResourcePlugin::<SunDepthTarget>::default())
         .add_systems(Startup, spawn_sun_shadow_view)
-        .add_systems(PostUpdate, follow_player.before(TransformSystems::Propagate));
+        .add_systems(
+            PostUpdate,
+            (
+                follow_player.before(TransformSystems::Propagate),
+                sync_sun_shadow_casters.before(VisibilitySystems::CheckVisibility),
+            ),
+        );
 
         app.get_sub_app_mut(RenderApp)
             .expect("render app should exist when SunShadowPlugin follows DefaultPlugins")
             .add_systems(Core3d, copy_sun_depth.after(Core3dSystems::Prepass).before(Core3dSystems::MainPass));
     }
 }
+
+/// Marks a hierarchy whose meshes also cast shadows in the sun view.
+///
+/// Render layers belong to individual entities and are not inherited, so the
+/// sync system tags every current or subsequently spawned [`Mesh3d`] below the
+/// marker. Ordinary rendering on layer 0 is preserved, including any unrelated
+/// layers already assigned to a mesh. Removing the marker is intentionally not
+/// an automatic rollback operation; a hierarchy must be despawned or explicitly
+/// retagged if it should leave the sun view.
+#[derive(Component)]
+pub struct SunShadowCaster;
 
 /// Immutable values shared by the main-world setup and player-follow systems.
 ///
@@ -89,8 +106,8 @@ struct SunShadowConfig {
 
 /// Identifies the camera whose transient depth buffer is copied.
 ///
-/// Layer 1 is the explicit caster layer: voxel and terrain chunk mesh children
-/// join it directly, while ordinary geometry and structures remain excluded.
+/// Layer 1 is the explicit caster layer: chunk meshes join it directly, and
+/// meshes below a [`SunShadowCaster`] are tagged as their scenes finish loading.
 /// Main-world queries use this marker, while render-world selection stays
 /// private to the camera order documented in copy_sun_depth.
 #[derive(Component)]
@@ -253,6 +270,116 @@ mod tests {
             assert!(transform.rotation.is_finite());
             assert!((transform.rotation.length() - 1.0).abs() <= EPSILON);
         }
+    }
+
+    #[test]
+    fn sun_shadow_layers_preserve_existing_layers() {
+        let layers = sun_shadow_layers(Some(&RenderLayers::layer(7)));
+        assert!(layers.intersects(&RenderLayers::layer(0)));
+        assert!(layers.intersects(&RenderLayers::layer(1)));
+        assert!(layers.intersects(&RenderLayers::layer(7)));
+    }
+
+    #[test]
+    fn sync_tags_current_and_late_marked_descendant_meshes() {
+        let mut app = App::new();
+        app.add_systems(Update, sync_sun_shadow_casters);
+
+        let root = app.world_mut().spawn(SunShadowCaster).id();
+        let current = app.world_mut().spawn((Mesh3d::default(), ChildOf(root))).id();
+        let unmarked = app.world_mut().spawn(Mesh3d::default()).id();
+        app.update();
+
+        assert!(app.world().get::<RenderLayers>(current).is_some_and(|layers| {
+            layers.intersects(&RenderLayers::layer(0)) && layers.intersects(&RenderLayers::layer(1))
+        }));
+        assert!(app.world().get::<RenderLayers>(unmarked).is_none());
+
+        let late = app.world_mut().spawn((Mesh3d::default(), ChildOf(root))).id();
+        app.update();
+        assert!(app.world().get::<RenderLayers>(late).is_some_and(|layers| {
+            layers.intersects(&RenderLayers::layer(0)) && layers.intersects(&RenderLayers::layer(1))
+        }));
+    }
+
+    #[test]
+    fn adding_marker_tags_an_existing_hierarchy() {
+        let mut app = App::new();
+        app.add_systems(Update, sync_sun_shadow_casters);
+
+        let root = app.world_mut().spawn_empty().id();
+        let child = app.world_mut().spawn(ChildOf(root)).id();
+        let mesh = app.world_mut().spawn((Mesh3d::default(), ChildOf(child))).id();
+        app.world_mut().entity_mut(root).insert(SunShadowCaster);
+        app.update();
+
+        let layers = app.world().get::<RenderLayers>(mesh).unwrap();
+        assert!(layers.intersects(&RenderLayers::layer(0)));
+        assert!(layers.intersects(&RenderLayers::layer(1)));
+    }
+}
+
+/// Adds the ordinary and sun-view layers while preserving unrelated render layers.
+fn sun_shadow_layers(layers: Option<&RenderLayers>) -> RenderLayers {
+    layers.cloned().unwrap_or_default().with(0).with(1)
+}
+
+/// Adds current and late-spawned meshes of marked hierarchies to the sun view.
+///
+/// Bevy spawns glTF scenes asynchronously beneath `WorldAssetRoot`, and render
+/// layers are not inherited. The newly-added mesh pass catches ordinary and
+/// scene descendants, while the newly-added marker pass handles a marker placed
+/// on an already-loaded hierarchy. Both passes run before visibility is checked.
+fn sync_sun_shadow_casters(
+    mut commands: Commands,
+    added_meshes: Query<Entity, Added<Mesh3d>>,
+    added_casters: Query<Entity, Or<(Added<SunShadowCaster>, Added<PlacedMesh>)>>,
+    casters: Query<(), Or<(With<SunShadowCaster>, With<PlacedMesh>)>>,
+    meshes: Query<(), With<Mesh3d>>,
+    parents: Query<&ChildOf>,
+    children: Query<&Children>,
+    layers: Query<&RenderLayers>,
+) {
+    for mesh in &added_meshes {
+        if has_sun_shadow_ancestor(mesh, &casters, &parents) {
+            let new_layers = sun_shadow_layers(layers.get(mesh).ok());
+            commands.entity(mesh).insert(new_layers);
+        }
+    }
+
+    for root in &added_casters {
+        let mut pending: Vec<Entity> = vec![root];
+        while let Some(entity) = pending.pop() {
+            if meshes.contains(entity) {
+                let new_layers = sun_shadow_layers(layers.get(entity).ok());
+                commands.entity(entity).insert(new_layers);
+            }
+
+            if let Ok(children) = children.get(entity) {
+                for child in children.iter() {
+                    pending.push(child);
+                }
+            }
+        }
+    }
+}
+
+/// Whether `entity` or one of its ancestors opts a hierarchy into sun shadows.
+fn has_sun_shadow_ancestor(
+    entity: Entity,
+    casters: &Query<(), Or<(With<SunShadowCaster>, With<PlacedMesh>)>>,
+    parents: &Query<&ChildOf>,
+) -> bool {
+    let mut current = entity;
+    loop {
+        if casters.contains(current) {
+            return true;
+        }
+
+        let Ok(parent) = parents.get(current) else {
+            return false;
+        };
+        current = parent.0;
     }
 }
 
