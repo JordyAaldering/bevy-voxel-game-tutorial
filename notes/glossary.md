@@ -56,6 +56,8 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **Block light / sky light** (`light.rs`, ch23): light from emissive blocks and from the open sky, each 0..`MAX_LIGHT_LEVEL`, baked per vertex into `ATTRIBUTE_UV_1`.
 - **ChunkLight / LightMap** (`light.rs`, ch23): computed light levels of a chunk / one bit per voxel of the flood-fill area.
 - **Light version** (`ChunkData`, ch23): counter bumped by `invalidate_light`; lighting tasks started for an older version are discarded.
+- **Sun shadow view** (`sun_shadow.rs`, ch24): the player-centred, orthographic, depth-only camera that continuously orbits using `TimeOfDay` and +Z up, looking toward the player from the signed sun direction. Voxel and terrain chunk mesh children explicitly render in its separate layer as well as the ordinary layer; structures and other ordinary meshes remain excluded.
+- **Sun depth target** (sun_shadow.rs, ch24): the persistent Depth32Float image copied from the sun shadow view’s transient Bevy depth attachment after the prepass; it can later be sampled without rendering to and reading the same texture.
 - **TimeOfDay** (`sky.rs`, ch23): resource driving the sun and `sun_intensity`.
 
 ## Game and tools
