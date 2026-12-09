@@ -82,6 +82,7 @@ pub(super) fn setup_chunk_material(
         base_color_texture: Some(texture),
         perceptual_roughness: 0.9,
         reflectance: 0.1,
+        alpha_mode: AlphaMode::Mask(0.5),
         ..default()
     };
     #[cfg(until22)]
