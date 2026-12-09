@@ -242,6 +242,6 @@ Bevy then runs systems _a_ and _b_ only when the condition is satisfied, keeping
 ## Bevy design tips
 
 Bevy has a bunch of other useful features that go much further than simple run conditions.
-Currently, I track a bunch in [features](features).
+Currently, I track a bunch in [features](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/blob/main/docs/features.md).
 You might want to skim through the list to get an idea of what is possible in Bevy.
 I'll also be using and explaining features when they become relevant.
