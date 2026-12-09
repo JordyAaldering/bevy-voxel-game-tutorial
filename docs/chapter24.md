@@ -1,0 +1,24 @@
+# Shadows
+
+Voxel and marching cubes terrain can cast shadows, based on the time of day (the direction of the sunlight).
+That might not be too hard, it seems that bevy-voxel-world already has something like this so we can learn from it.
+However, we also need to cast shadows from meshes, like trees, or from entities like the player.
+How do we achieve this?
+It does not need to be perfect, but a blocky shadow for trees would look bad, it really needs to conform somewhat to the shape of the mesh.
+
+## Current idea
+
+Keep voxel lighting as the only lighting model.
+A depth-only _sun view_ renders nearby voxel terrain, marching-cubes terrain, and ordinary meshes from the direction of the sunlight into a shadow texture.
+The normal voxel shader then compares each fragment's position and depth in that sun view with the stored depth: if another surface is closer to the sun, only the skylight is dimmed.
+This produces a shadow shaped like a tree's actual canopy without projecting or clipping shadow geometry onto the terrain, and the shadow radius can be smaller than the loaded world.
+
+1. Add a sun camera with an orthographic projection and a depth-only render target, centred around the player and limited to the configured shadow distance.
+2. Move and rotate the sun camera as the time of day changes, so its view always points along the sunlight.
+3. Render the nearby voxel and terrain meshes into the sun view, using the same geometry as the normal world.
+4. Render mesh structures and other shadow-casting entities into the same sun view.
+5. Give cutout materials a matching depth pass that discards transparent pixels, so leaves cast shadows with the holes in their textures rather than as solid quads.
+6. Pass the shadow texture and its view-projection matrix to the chunk-light material.
+7. In the fragment shader, transform the world position into sun space and sample the shadow depth, with suitable bias and filtering to avoid self-shadowing artifacts.
+8. Multiply the sky-light contribution by the shadow visibility, while leaving block light and the minimum night brightness unchanged.
+9. Tune the shadow distance, resolution, bias, and filtering so shadows remain stable without rendering more of the world than necessary.

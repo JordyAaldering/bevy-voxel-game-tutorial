@@ -6,7 +6,7 @@ default-run = "main"
 
 [[bin]]
 name = "main"
-path = "src/chapter23.rs"
+path = "src/chapter24.rs"
 
 # The structure editor only works for chapter 22 and later
 [[bin]]

@@ -74,4 +74,4 @@ All chapters are still a work in progress, but the first few are in a readable s
 20. [Inventory](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/wiki/Inventory)
 21. [Structure editor](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/wiki/Structure-editor)
 22. [Mesh structures](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/wiki/Mesh-structures)
-23. [Lighting?](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/wiki/Lighting%3F)
+23. [Lighting](https://github.com/JordyAaldering/bevy-voxel-game-tutorial/wiki/Lighting)
