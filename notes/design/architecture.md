@@ -30,6 +30,7 @@ The chapter a module first appears in is in parentheses. Use `scripts/outline.sh
 - ch22 `mesh_structure.rs` (data + `VoxelWorld` API) + `mesh_structure/scenes.rs` (`MeshStructurePlugin`),
   `picker.rs`, `tests.rs`; see `mesh-structures.md`.
 - ch23 `light.rs`, `sky.rs`, `assets/shaders/chunk_light.wesl`, see `lighting.md`.
+- ch24 sun_shadow.rs (`SunShadowPlugin` and `SunShadowCaster` are public): the player-centred depth-only sun view, copied depth target, and marker used by explicit non-player shadow-caster hierarchies; render details stay private.
 
 What may be public in a module or plugin: `plugins.md`.
 

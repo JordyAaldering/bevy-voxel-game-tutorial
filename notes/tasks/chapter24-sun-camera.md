@@ -1,7 +1,7 @@
 # Add the chapter 24 sun camera and depth target
 
 Chapter: 24
-Status: open
+Status: done
 Request: apply step 1 from docs/chapter24.md: 'Add a sun camera with an orthographic projection and a depth-only render target, centred around the player and limited to the configured shadow distance.' Preserve voxel lighting as the only lighting model; this step should set up the sun view/depth target, not necessarily sample/use it yet. Research the repository and Bevy 0.20 APIs from local cargo sources. Add a new task plan under notes/tasks/ with the existing template/pattern, including precise files, since24 gates, relevant invariants, and validation. Do not change code. The planner should keep the diff small and make every existing chapter compile. After writing the plan, return the task-file path and a concise plan summary.
 
 ## Plan
@@ -85,24 +85,38 @@ The Bevy 0.20 depth-camera example requires `RenderTarget::None { size }`, `Msaa
 
 ### Open questions
 
-- Confirm the baseline: should the chapter use a 64-block distance and 1024x1024 depth map, or different teaching/performance defaults? Step 9 remains the tuning point.
+- [x] Baseline confirmed by the user: 64-block distance and 1024x1024 depth map.
 
 ## Steps
 
 - [x] Plan (planner)
-- [ ] Plan approved (user)
-- [ ] Add `src/sun_shadow.rs` with the private target, extracted copy resource, orthographic depth-only camera, and standalone plugin.
-- [ ] Wire/configure `SunShadowPlugin` in `src/chapter24.rs` behind the `since24` chapter boundary; leave pre-24 roots and `structure_editor.rs` unchanged.
-- [ ] Validate player-follow, fixed-frustum, no-target/DepthPrepass, and render-copy behaviour against Bevy 0.20 APIs.
-- [ ] Run all chapter builds and chapter-24 runtime checks; confirm no visible lighting change and no caster is opted into layer 1 yet.
-- [ ] Review (reviewer)
-- [ ] Review findings resolved (implementer)
-- [ ] Update chapter log, glossary, and design notes (implementer)
+- [x] Plan approved (user): use a 64-block shadow distance and a 1024x1024 target.
+- [x] Add `src/sun_shadow.rs` with the private target, extracted copy resource, orthographic depth-only camera, and standalone plugin.
+- [x] Wire/configure `SunShadowPlugin` in `src/chapter24.rs` behind the `since24` chapter boundary; leave pre-24 roots and `structure_editor.rs` unchanged.
+- [x] Validate player-follow, fixed-frustum, no-target/DepthPrepass, and render-copy behaviour against Bevy 0.20 APIs.
+- [x] Run all chapter builds and chapter-24 runtime checks; confirm no visible lighting change and no caster is opted into layer 1 yet.
+- [x] Review (reviewer)
+- [x] Review findings resolved (implementer)
+- [x] Update chapter log, glossary, and design notes (implementer)
 
 ## Review
 
-<Written by the reviewer: findings with file:line, severity, and whether they were fixed.>
+1. `src/sun_shadow.rs:73` (bug): `follow_player` runs in `PostUpdate` without ordering relative to
+   `TransformSystems::Propagate`. With a moving player, Bevy may propagate the camera's unchanged
+   `GlobalTransform` first and then apply the new local translation, so the extracted shadow view lags
+   by one frame (and is wrong at its first frame). Configure `follow_player.before(TransformSystems::Propagate)`
+   so render extraction always sees the current player-centred transform.
+   - [x] Fixed: `follow_player` now runs immediately before transform propagation, and the schedule invariant is documented on the system.
 
 ## Log
 
 2026-12-09 planner: researched repository and local Bevy 0.20 depth-camera APIs, and planned step 1 without changing code; awaiting approval of 64-block/1024 defaults.
+
+2026-12-09 implementer: began step 1 after the user approved the 64-block/1024 defaults.
+
+2026-12-09 implementer: added the chapter-24-only plugin, sun camera, extracted depth copy, and required chapter/design/glossary notes; focused chapter 23/24 checks pass.
+
+2026-12-09 implementer: scripts/check-chapters.sh --all passed 01–24; chapter 24 ran for eight seconds without camera-target, depth-copy, or missing-asset errors. Runtime retained the existing unsupported-diagnostics and empty-mesh warnings only.
+2026-12-09 implementer: in the running game, move/jump/turn the player and switch editor tabs; the ordinary view should remain unchanged, while the hidden sun view follows without inheriting camera yaw or pitch.
+
+2026-12-09 implementer: resolved the review finding by ordering `follow_player` before `TransformSystems::Propagate`; the current-frame sun camera transform will now reach extraction without a one-frame lag. No broader schedule or gate change was needed.
