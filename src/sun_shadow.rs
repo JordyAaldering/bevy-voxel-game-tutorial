@@ -3,26 +3,29 @@ use crate::sky::TimeOfDay;
 use crate::voxel_world::ChunkMaterial;
 use crate::{PlacedMesh, Player};
 
-use bevy::camera::RenderTarget;
-use bevy::camera::ScalingMode;
-use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
-use bevy::core_pipeline::Core3dSystems;
-use bevy::core_pipeline::prepass::DepthPrepass;
-use bevy::core_pipeline::schedule::Core3d;
-use bevy::prelude::*;
-use bevy::render::RenderApp;
-use bevy::render::camera::ExtractedCamera;
-use bevy::render::extract_resource::ExtractResource;
-use bevy::render::extract_resource::ExtractResourcePlugin;
-use bevy::render::render_asset::RenderAssets;
-use bevy::render::render_resource::Extent3d;
-use bevy::render::render_resource::Origin3d;
-use bevy::render::render_resource::TexelCopyTextureInfo;
-use bevy::render::render_resource::TextureAspect;
-use bevy::render::renderer::RenderContext;
-use bevy::render::renderer::ViewQuery;
-use bevy::render::texture::GpuImage;
-use bevy::render::view::ViewDepthStencilTexture;
+use better_default::Default;
+use bevy::{
+    camera::RenderTarget,
+    camera::ScalingMode,
+    camera::visibility::{RenderLayers, VisibilitySystems},
+    core_pipeline::Core3dSystems,
+    core_pipeline::prepass::DepthPrepass,
+    core_pipeline::schedule::Core3d,
+    prelude::*,
+    render::RenderApp,
+    render::camera::ExtractedCamera,
+    render::extract_resource::ExtractResource,
+    render::extract_resource::ExtractResourcePlugin,
+    render::render_asset::RenderAssets,
+    render::render_resource::Extent3d,
+    render::render_resource::Origin3d,
+    render::render_resource::TexelCopyTextureInfo,
+    render::render_resource::TextureAspect,
+    render::renderer::RenderContext,
+    render::renderer::ViewQuery,
+    render::texture::GpuImage,
+    render::view::ViewDepthStencilTexture,
+};
 
 /// Configures the chapter-24 depth-only view used to capture the world from the sun.
 ///
@@ -34,20 +37,14 @@ use bevy::render::view::ViewDepthStencilTexture;
 /// Positive, finite values are required. Invalid values panic during plugin setup
 /// rather than creating an invalid projection or GPU allocation; larger values
 /// increase the covered volume or per-frame copy cost respectively.
+#[derive(Default)]
 pub struct SunShadowPlugin {
     /// Maximum distance from the player covered in either horizontal direction, in blocks.
+    #[default(128.0)]
     pub shadow_distance: f32,
     /// Width and height of both the transient depth attachment and persistent target.
+    #[default(2048)]
     pub resolution: u32,
-}
-
-impl Default for SunShadowPlugin {
-    fn default() -> Self {
-        Self {
-            shadow_distance: 64.0,
-            resolution: 1024,
-        }
-    }
 }
 
 impl Plugin for SunShadowPlugin {

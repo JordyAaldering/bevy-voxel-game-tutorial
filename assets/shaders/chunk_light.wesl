@@ -32,7 +32,7 @@ const MIN_BRIGHTNESS: f32 = 0.2;
 @if(SUN_SHADOW_INPUTS)
 /// World-space normal offset in blocks, about 1.6 texels at the current target scale.
 /// Keeps a receiver away from its own depth without moving it along an arbitrary axis.
-const SUN_SHADOW_NORMAL_BIAS: f32 = 0.2;
+const SUN_SHADOW_NORMAL_BIAS: f32 = 0.3;
 @if(SUN_SHADOW_INPUTS)
 /// Reverse-Z comparison bias in normalized depth, about 0.026 world units today.
 /// Adding it moves the reference toward the light and complements the normal offset.
@@ -66,7 +66,7 @@ fn shadow_coords(world_position: vec3<f32>, world_normal: vec3<f32>) -> vec4<f32
 /// filter footprint while clamp-to-edge is restricted to receivers already inside the frustum.
 fn sample_sun_visibility(shadow_uv: vec2<f32>, shadow_depth: f32) -> f32 {
     let texel_size = vec2(1.0) / vec2<f32>(textureDimensions(sun_depth_texture));
-    let offset = texel_size * 0.5;
+    let offset = texel_size * 0.75;
     let tap_nw = clamp(shadow_uv + vec2(-offset.x, -offset.y), vec2(0.0), vec2(1.0));
     let tap_ne = clamp(shadow_uv + vec2(offset.x, -offset.y), vec2(0.0), vec2(1.0));
     let tap_sw = clamp(shadow_uv + vec2(-offset.x, offset.y), vec2(0.0), vec2(1.0));
