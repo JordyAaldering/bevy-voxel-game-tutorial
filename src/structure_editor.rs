@@ -1,3 +1,9 @@
+//! TODO: using chunks makes no sense here.
+//! We just need a little space to build the structure.
+//! The size of a structure is bounded by the VoxelType:
+//! Occupied voxels point to their origin, with 4 bits for each axis,
+//! as i32, so the maximum distance from the origin is 7 in each direction.
+//!
 //! The structure editor works for chapter 22 and later. It relies on the automatically
 //! generated features (e.g., `until14`, `only17`, `since20`) of whichever chapter is the
 //! main binary in Cargo.toml.
