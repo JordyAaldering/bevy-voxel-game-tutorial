@@ -61,7 +61,8 @@ fn placing_and_removing_keeps_voxels_and_instances_in_sync() {
     let structures = MeshStructures::load().unwrap();
     let oak = structures.id("oak").unwrap();
 
-    let mut world = VoxelWorld::default();
+    let mut ecs = World::new();
+    let mut world = VoxelWorld::from_world(&mut ecs);
     for z in -1..=1 {
         for x in -1..=1 {
             let coord = ChunkCoord::new(x, z);
@@ -70,7 +71,6 @@ fn placing_and_removing_keeps_voxels_and_instances_in_sync() {
             world.chunks.insert(coord, Arc::new(chunk));
         }
     }
-    let ecs = World::new();
     let mut queue = CommandQueue::default();
     let mut commands = Commands::new(&mut queue, &ecs);
 

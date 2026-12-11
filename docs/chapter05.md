@@ -33,6 +33,7 @@ Previously, we bundled chunk generation and mesh generation together.
 Now, we have to separate them.
 When we generate the mesh of a chunk, we might need to check whether a voxel in a neighbouring chunk is solid to determine whether to generate a face at the chunk boundary.
 Thus, the chunk spawn function now contains two loops: one to generate the chunk data (the array of voxel types), and another to generate the mesh.
+Keep all chunk entities under the `VoxelWorld` parent; the resource holds its entity as well as the chunk data.
 
 > When we start generating chunks dynamically, we'll need a more deliberate strategy for handling chunks that are not ready yet. Throughout chapters, we'll incrementally make improve the strategy.
 

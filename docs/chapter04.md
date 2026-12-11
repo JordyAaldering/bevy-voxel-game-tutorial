@@ -76,6 +76,7 @@ For voxels on the edge of the chunk, the neighbour might not exist, so return an
 Instead of a voxel, we now spawn a chunk.
 The chunk is then responsible for rendering its chunks.
 Rather than filling the chunk entirely with either air or grass, create some pattern to make it more interesting.
+Put the chunk under a `VoxelWorld` parent with an identity transform and visibility, so chunks have a common home.
 
 Then, we spawn the mesh.
 Keep the transform at the origin and leave the material unchanged.

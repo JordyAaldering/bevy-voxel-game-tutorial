@@ -73,10 +73,75 @@ type TChunkData = ChunkData;
 type TChunkData = Arc<ChunkData>;
 
 /// All loaded chunks, by chunk coordinate. The single source of truth for voxel data: systems read and edit voxels
-/// through it (`get_voxel`, `set_voxel`), and chunk entities only point into it.
-#[derive(Default, Resource)]
+/// through it (`get_voxel`, `set_voxel`), and chunk entities only point into it. `entity` is the identity-transform
+/// parent of all chunk entities, including chunks spawned later by streaming or the structure editor.
+#[derive(Resource)]
 pub struct VoxelWorld {
     pub chunks: HashMap<ChunkCoord, TChunkData>,
+    pub entity: Entity,
+}
+
+impl FromWorld for VoxelWorld {
+    fn from_world(world: &mut World) -> Self {
+        let entity = world.spawn((Name::new("VoxelWorld"), Transform::default(), Visibility::default())).id();
+        Self {
+            chunks: HashMap::default(),
+            entity,
+        }
+    }
+}
+
+#[cfg(all(test, since08))]
+mod hierarchy_tests {
+    use super::*;
+    use bevy::ecs::world::CommandQueue;
+
+    #[test]
+    fn chunks_and_reloaded_chunks_share_the_world_parent() {
+        let mut ecs = World::new();
+        let mut world = VoxelWorld::from_world(&mut ecs);
+        let coord = ChunkCoord::new(0, 0);
+        #[cfg(since13)]
+        {
+            let mut chunk = ChunkData::new(coord, Entity::PLACEHOLDER);
+            chunk.clear_entity();
+            world.add_chunk(coord, Arc::new(chunk));
+        }
+
+        let spawn_count = if cfg!(since10) { 2 } else { 1 };
+        for _ in 0..spawn_count {
+            let mut queue = CommandQueue::default();
+            let mut commands = Commands::new(&mut queue, &ecs);
+            #[cfg(until12)]
+            let chunk = world.spawn_chunk(&mut commands, coord, |_| {});
+            #[cfg(since13)]
+            let chunk = world.spawn_chunk(&mut commands, coord);
+            queue.apply(&mut ecs);
+
+            assert_eq!(ecs.get::<ChildOf>(chunk).unwrap().parent(), world.entity);
+            assert!(ecs.get::<Visibility>(world.entity).is_some());
+            assert_eq!(*ecs.get::<Transform>(world.entity).unwrap(), Transform::IDENTITY);
+            ecs.despawn(chunk);
+            #[cfg(since10)]
+            Arc::make_mut(world.chunks.get_mut(&coord).unwrap()).clear_entity();
+            assert!(ecs.get_entity(world.entity).is_ok());
+        }
+    }
+
+    #[cfg(since19)]
+    #[test]
+    fn empty_editor_chunks_share_the_world_parent() {
+        let mut ecs = World::new();
+        let mut world = VoxelWorld::from_world(&mut ecs);
+        let mut queue = CommandQueue::default();
+        let mut commands = Commands::new(&mut queue, &ecs);
+        let coord = ChunkCoord::new(0, 0);
+        let chunk = world.spawn_empty_chunk(&mut commands, coord).unwrap();
+        assert!(world.spawn_empty_chunk(&mut commands, coord).is_none());
+        queue.apply(&mut ecs);
+
+        assert_eq!(ecs.get::<ChildOf>(chunk).unwrap().parent(), world.entity);
+    }
 }
 
 #[cfg(since19)]
@@ -240,6 +305,7 @@ impl VoxelWorld {
                 Transform::from_translation(coord.position()),
                 Chunk::new(coord),
                 NeedsRemesh,
+                ChildOf(self.entity),
             ))
             .id();
 
@@ -406,6 +472,7 @@ impl VoxelWorld {
                 InheritedVisibility::default(),
                 Chunk::new(coord),
                 NeedsGenerationCheck,
+                ChildOf(self.entity),
             ))
             .id();
         let mut chunk = ChunkData::new(coord, entity);
@@ -422,6 +489,7 @@ impl VoxelWorld {
                 Transform::from_translation(coord.position()),
                 InheritedVisibility::default(),
                 Chunk::new(coord),
+                ChildOf(self.entity),
             ))
             .id();
 

@@ -71,10 +71,15 @@ fn chunk() -> impl Scene {
     let coord = ChunkCoord::new(0, 0);
     let chunk = generate_chunk(coord);
     bsn! {
-        Name(format!("Chunk {coord}"))
-        Transform::from_translation(coord.position())
-        Mesh3d(asset_value(build_mesh(&chunk)))
-        MeshMaterial3d<StandardMaterial>(asset_value(Color::linear_rgb(0.2, 0.7, 0.3)))
+        #VoxelWorld
+        Transform
+        Visibility
+        Children [
+            Name(format!("Chunk {coord}"))
+            Transform::from_translation(coord.position())
+            Mesh3d(asset_value(build_mesh(&chunk)))
+            MeshMaterial3d<StandardMaterial>(asset_value(Color::linear_rgb(0.2, 0.7, 0.3)))
+        ]
     }
 }
 

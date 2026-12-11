@@ -135,6 +135,7 @@ fn spawn_world(
             Transform::from_translation(coord.position()),
             Mesh3d(meshes.add(build_mesh(&world, chunk, coord))),
             MeshMaterial3d(chunk_material.0.clone()),
+            ChildOf(world.entity),
         ));
     }
 }
