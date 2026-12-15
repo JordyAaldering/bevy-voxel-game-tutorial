@@ -42,6 +42,9 @@ Read only the line ranges you need after `outline.sh`. Prefer a longer-running c
   summaries. Every task ends with a short entry in `notes/chapters/chapterNN.md`.
 - **Writing** (`/write N`): three stages into `notes/drafts/chapterNN/`: walkthrough with code → code replaced by
   prose → concepts-first draft. The user writes the final `docs/chapterNN.md`.
+- **Reader feedback** (`/read N <section>`): a blind `chapter-reader` subagent tries to build the section from the
+  text, then compares with the code → `notes/drafts/chapterNN/reader-*.md`. **Revising** (`/revise N <section>`)
+  edits `docs/chapterNN.md` from that feedback in the user's voice (`notes/design/writing-style.md`).
 - Small fixes outside a task: just do them, then run `scripts/check-chapters.sh`.
 
 ## Code conventions

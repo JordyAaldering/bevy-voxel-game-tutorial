@@ -236,6 +236,7 @@ fn sun_material_inputs_changed(
     material.extension.sun_depth_texture.as_ref() != Some(depth_handle)
         || material.extension.sun_view_projection != view_projection
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
