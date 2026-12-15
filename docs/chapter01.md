@@ -16,7 +16,7 @@ The most common schedules are `Startup`, `Update`, and `FixedUpdate`.
 - `Update` runs every frame, and
 - `FixedUpdate` runs at a fixed time interval, which is useful for things like physics.
 
-Bevy also provides `Pre` and `Post` schedules for additional control, and plugins can introduce their own schedules too.
+Bevy also provides schedules that run before and after these, such as `PreUpdate` and `PostUpdate`, for additional control, and plugins can introduce their own schedules too.
 The order in which systems run can be a source of bugs, especially when systems depend on one another.
 When your project gets more complicated, think carefully about the ordering of systems.
 
@@ -27,7 +27,31 @@ We'll start with a simple scene: a camera we can move, a predefined Bevy voxel, 
 
 The modern approach to spawning a scene in Bevy is to use [Bevy Scene Notation](https://taintedcoders.com/bevy/bsn).
 Our scene is very simple, though, so you can also create a system for spawning each entity with `Commands::spawn`.
-Whichever you choose, create a function for spawning the camera, the directional light, and the voxel.
+Whichever you choose, create a separate function for spawning the camera, the directional light, and the voxel.
+
+With the old approach, a system for spawning entities looks like:
+
+```rust
+fn cube(mut commands: Commands) {
+    commands.spawn((
+        // Components
+    ));
+}
+```
+
+With BSN, we replace `spawn` with `bsn!`, which takes a list of components and spawns an entity with them.
+Note that we no longer need to pass `Commands` as an argument, because BSN handles that for us.
+
+```rust
+fn cube() -> impl Scene {
+    bsn! {
+        // Components
+    }
+}
+```
+
+A scene function is not a system by itself, so we can't add it to a schedule `add_systems(Startup, cube)` directly.
+Calling `.spawn()` on it, as in `add_systems(Startup, cube.spawn())`, turns it into a system that spawns the scene.
 
 ### The camera
 
@@ -36,7 +60,7 @@ Optionally, you can add a `Name` component for debugging.
 Use the default camera component, but move the transform slightly up, back, and to the right so it isn't inside the voxel.
 If you're unsure how to construct these components, use your IDE's autocompletion or consult the documentation.
 To make the camera look at the voxel, we can use `Transform::looking_at`, so no rotational maths is required.
-Also disable MSAA with `Msaa::Off`, because it can cause artifacts when sampling the voxel atlas.
+Also disable MSAA by adding the `Msaa::Off` component, because it will cause artifacts once we sample a voxel atlas in later chapters.
 If you want to understand the field of view, or other camera settings, you can adjust the perspective projection by adding a `Projection::Perspective` component.
 
 ### Global lighting
@@ -48,6 +72,7 @@ The position of the transform doesn't matter, but the rotation does.
 To create a transform with a specific rotation, we can use `Transform::from_rotation`.
 Rotations are represented as quaternions: four-dimensional vectors that can represent any rotation in 3D space.
 Quaternions are hard to understand, but fortunately we can construct one from just the x, y, and z angles using `Quat::from_euler`.
+It takes the order of the rotations (`EulerRot::XYZ`) first, followed by the three angles in radians.
 
 ### The voxel
 
@@ -63,7 +88,11 @@ Adding a `MeshMaterial3d` works the same way, but we add a `StandardMaterial` to
 The material itself is just a colour, created from RGB values with `Color::linear_rgb`.
 Like most entities, the voxel also needs a `Transform`.
 
-With all three systems in place, add them to the `Startup` schedule and run the app.
+In BSN, we don't need the asset stores.
+Instead, we wrap the value in `asset_value`, as in `Mesh3d(asset_value(Cuboid::from_length(1.0)))`, and Bevy adds it to the store for us.
+For the material, spell out its type: `MeshMaterial3d<StandardMaterial>(asset_value(...))`.
+
+With all three functions in place, add them to the `Startup` schedule and run the app.
 You should see a voxel in the middle of the screen.
 
 ## Cursor locking
@@ -214,12 +243,13 @@ Similarly to looking, we want to move relative to the camera's orientation.
 
 `Vec3::X` and `Vec3::Z` are the world's axes, but how do we modify these to move relative to the camera's rotation instead?
 When the player is rotated exactly 90 degrees to the right, moving forward ($-z$) means moving along the world's x-axis: $(0, 0, -1)$ becomes $(1, 0, 0)$.
-If the player is rotated halfway, by 45 degrees, the direction becomes a combination: $(\frac{\sqrt{2}}{2}, 0, \frac{\sqrt{2}}{2})$.
+If the player is rotated halfway, by 45 degrees, the direction becomes a combination: $(\frac{\sqrt{2}}{2}, 0, -\frac{\sqrt{2}}{2})$.
 Crucially, the direction is a vector rather than a single axis.
 
 Luckily, we don't need to do any of this maths ourselves.
 We use `Transform::forward` to get the camera's forward-facing vector in world space.
 So instead of moving along `Vec3::X` and `Vec3::Z`, we move along `Transform::right` and `Transform::forward`.
+The forward vector already points along the negative z-axis, so pressing W now adds the forward vector rather than subtracting it.
 
 The player is always upright, so moving up and down should not depend on the rotation of the camera.
 (If we are looking straight down, pressing space should still move us up, not forward.)
@@ -228,9 +258,12 @@ We leave the vertical movement unchanged.
 ## Run conditions
 
 At this point, we can look around and move through the scene.
-However, we shouldn't do either when the game window isn't focused.
+However, we shouldn't do either when the game window isn't focused, which for us means the cursor isn't locked.
 
 One way to handle this is to check at the start of the relevant systems whether the cursor is locked, returning early if it isn't.
+
+Bevy provides a cleaner solution: [run conditions](https://bevy-cheatbook.github.io/programming/run-conditions.html).
+A run condition is a system that returns a `bool`.
 
 ```rust
 fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
@@ -238,7 +271,6 @@ fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
 }
 ```
 
-Bevy provides a cleaner solution: [run conditions](https://bevy-cheatbook.github.io/programming/run-conditions.html).
 When adding the systems, we can attach a condition that determines whether they should run using `(a, b).run_if(is_focused)`.
 Bevy then runs systems _a_ and _b_ only when the condition is satisfied, keeping their logic separate from whether they should execute.
 
