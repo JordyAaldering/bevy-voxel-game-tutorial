@@ -12,12 +12,43 @@ Add [bevy-inspector-egui](https://crates.io/crates/bevy-inspector-egui) as a dep
 You don't need a separate `bevy_egui` dependency: the inspector re-exports it as `bevy_inspector_egui::bevy_egui`.
 Add `EguiPlugin` before any of the inspector plugins, or the inspector will panic.
 
+## What is a plugin?
+
+Rather than adding resources and systems directly, most of what we should add to the app are plugins: `DefaultPlugins`, `EguiPlugin`, and soon the inspector plugins.
+We'll write our own plugins too, so let's see what they are.
+
+A plugin is a type that implements Bevy's [`Plugin`](https://docs.rs/bevy/latest/bevy/app/trait.Plugin.html) trait.
+Its `build` method gets the `App` and adds whatever the plugin needs: systems, resources, or even other plugins.
+We then add the plugin in `main` with `add_plugins`, just like `DefaultPlugins`.
+
+```rust
+pub struct MyPlugin;
+
+impl Plugin for MyPlugin {
+    fn build(&self, app: &mut App) {
+        todo!()
+    }
+}
+```
+
+A plain function `fn my_plugin(app: &mut App)` also works as a plugin, but a struct can have fields that configure the plugin, which we'll use at the end of this chapter.
+
+Plugins keep a growing game manageable.
+Each plugin groups the code of one concern, such as the player or the settings, so `main` stays a short list of plugins.
+Only the plugin type has to be `pub`; its systems and helpers can stay private to its module.
+
+`build` runs as soon as the plugin is added, and a tuple of plugins is added from left to right.
+So the order matters when one plugin depends on another.
+A plugin can check whether another one was already added with `app.is_plugin_added::<OtherPlugin>()`.
+That's where the panic from above comes from: the inspector plugins check for `EguiPlugin` and panic if it's missing.
+They also use it to add their own `DefaultInspectorConfigPlugin` only once, because adding the same plugin twice panics too.
+The order of plugins does not decide the order in which their systems run, though; that's up to the schedules and system ordering.
+
 ## Replacing constants with a resource
 
 Constants aren't meant to change at runtime, so let's replace them with an `InputSettings` struct.
 It will hold the movement speed and mouse sensitivity.
 More settings will follow in later chapters, so give it its own `settings` module with a `SettingsPlugin`, instead of putting it in the player module.
-A plugin is a struct that implements Bevy's `Plugin` trait; its `build(&self, app: &mut App)` method adds the plugin's resources and systems to the app, and `main` adds the plugin itself with `add_plugins`.
 You can implement the `Default` trait, or derive it with the [better_default](https://crates.io/crates/better_default) crate.
 I prefer the latter because the default values stay close to the struct definition.
 Keep the mouse sensitivity from the previous chapter, but give the movement speed a default of 15 instead of 5.
