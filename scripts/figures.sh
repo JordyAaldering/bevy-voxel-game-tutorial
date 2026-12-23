@@ -1,15 +1,20 @@
 #!/bin/bash
-# Render the TikZ figures in docs/figures/*.tex to SVG in docs/img/.
+# Render the TikZ figures in docs/figures/*.tex to SVG in target/figures/ (book.sh calls this and
+# copies them into the book's img/, so chapters reference them as img/NAME.svg).
 #   figures.sh                 every figure whose .tex (or a shared include) is newer than its .svg
 #   figures.sh --force         every figure
 #   figures.sh NAME...         these figures (basename without .tex, e.g. chapter03-face-order)
 # Files without a \documentclass line (style.tex, cube.tex, ...) are shared includes, not figures.
-# The SVGs are committed, so the book needs no TeX at build time.
-# Needs pdflatex (with TikZ and standalone) and pdftocairo (poppler-utils).
+# Needs pdflatex (TikZ, standalone, helvet, lmodern) and pdftocairo (poppler-utils).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 src="$root/docs/figures"
-out="$root/docs/img"
+out="$root/target/figures"
+for tool in pdflatex pdftocairo; do
+    command -v $tool > /dev/null || { echo "figures.sh: $tool not found (install TeX Live and poppler)"; exit 1; }
+done
+
+mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 

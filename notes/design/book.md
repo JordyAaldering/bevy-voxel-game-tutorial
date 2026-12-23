@@ -2,7 +2,7 @@
 
 The chapters are published as an mdBook website on GitHub Pages
 (`.github/workflows/publish-book.yml`), at https://jordyaaldering.github.io/bevy-voxel-game-tutorial/.
-`docs/chapterNN.md` is the source and stays plain Markdown, so it also reads fine on GitHub itself.
+`docs/chapterNN.md` is the source and stays plain Markdown (figures excepted, see below).
 The README's chapter list links to the book pages (`chapterNN.html`); keep it in sync when adding chapters.
 
 ## Building
@@ -22,9 +22,15 @@ mdBook's built-in MathJax option is not used: it wants `\\( \\)` delimiters, whi
 ## Figures
 
 Diagrams are TikZ: `docs/figures/<chapter>-<name>.tex`, one standalone document per figure, with
-shared includes (`style.tex` for colours and the white background, `cube.tex` for the cube
-projection). `scripts/figures.sh` renders them with pdflatex + pdftocairo to `docs/img/*.svg`,
-scaled 1.5x so figure text matches body text. The SVGs are committed, so the book build
-needs no TeX and the figures also show when viewing the Markdown on GitHub. The white background keeps figures readable on dark themes.
-Chapters reference them as plain images: `![alt text](img/chapter03-face-order.svg)`; the alt
-text describes what the figure shows.
+shared includes (`style.tex` for fonts, colours and the white background, `cube.tex` for the cube
+projection). `scripts/figures.sh` renders them with pdflatex + pdftocairo to `target/figures/*.svg`,
+scaled 1.5x so figure text matches body text; it only re-renders figures whose source (or a shared
+include) changed. `scripts/book.sh` runs it on every build and copies the SVGs into the book's
+`img/`, so chapters reference them as `![alt text](img/chapter03-face-order.svg)` even though no
+such file exists in `docs/img/`. The alt text describes what the figure shows.
+
+Generated SVGs are not committed. The cost: figures don't show when reading the Markdown on GitHub,
+and building the book needs TeX (the workflow installs it from apt; the package list there is
+tested on Ubuntu 24.04). Fonts are Helvetica (text) and Latin Modern (math, monospace), which are
+in those packages; avoid fonts that need `cm-super` or `texlive-fonts-extra`.
+The white background keeps figures readable on dark themes.

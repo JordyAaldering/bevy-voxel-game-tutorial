@@ -5,8 +5,9 @@
 # Assembles target/book/src from docs/chapter*.md and docs/img/, turns README.md into the
 # introduction (without its chapter list, which is the sidebar now), and generates SUMMARY.md
 # from each chapter's first "# " heading.
-# Needs `mdbook` and `mdbook-katex` (cargo install mdbook mdbook-katex).
-# Figures are pre-rendered SVGs in docs/img; after editing docs/figures/*.tex run scripts/figures.sh.
+# Figures (docs/figures/*.tex) are rendered by scripts/figures.sh on every assemble; it only redoes
+# changed ones. Needs `mdbook` and `mdbook-katex` (cargo install mdbook mdbook-katex), plus the TeX
+# tools listed in figures.sh.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/target/book"
@@ -16,7 +17,9 @@ assemble() {
     mkdir -p "$out/src"
     find "$out/src" -mindepth 1 -delete
     cp "$root/book/book.toml" "$root/book/custom.css" "$out/"
+    "$root/scripts/figures.sh" || return 1
     cp -r "$root/docs/img" "$out/src/img"
+    cp "$root/target/figures"/*.svg "$out/src/img/"
     cp "$root"/docs/chapter*.md "$out/src/"
 
     # Introduction: the README up to its chapter list, with docs/ paths made relative.
@@ -48,9 +51,13 @@ case "${1:-build}" in
         echo "serving: http://localhost:3000"
         while kill -0 $server 2>/dev/null; do
             if [ -n "$(find "$root/docs" "$root/README.md" "$root/book" -newer "$out/src/SUMMARY.md" | head -n 1)" ]; then
-                assemble
-                mdbook build "$out" 2>&1 | grep -v ' INFO ' || true
-                echo "rebuilt"
+                if assemble && mdbook build "$out" > "$out/build.log" 2>&1; then
+                    echo "rebuilt"
+                else
+                    grep -v ' INFO ' "$out/build.log" 2>/dev/null || true
+                    echo "build failed, fix and save again"
+                    touch "$out/src/SUMMARY.md"
+                fi
             fi
 
             sleep 1

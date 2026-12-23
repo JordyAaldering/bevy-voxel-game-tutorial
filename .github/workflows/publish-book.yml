@@ -11,6 +11,7 @@ on:
       - 'book/**'
       - 'docs/**'
       - 'scripts/book.sh'
+      - 'scripts/figures.sh'
   workflow_dispatch:
 
 concurrency:
@@ -27,6 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install TeX (figures)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            texlive-latex-base texlive-latex-extra texlive-pictures \
+            texlive-fonts-recommended lmodern poppler-utils
       - name: Install mdBook
         uses: taiki-e/install-action@v2
         with:
