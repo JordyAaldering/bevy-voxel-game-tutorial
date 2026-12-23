@@ -2,140 +2,162 @@
 
 ![](img/chapter17.png)
 
-Each chunk should get its own random seed/state (for local randomness, like structures, terrain should remain consistent across chunks.), based on the original seed combined with the chunk's position.
-This ensures that randomness is not dependent on the order in which chunks are generated.
-We also need a per-chunk random state, because a global state would sequentialize generation.
+Our world is a single endless field of rolling hills.
+There are lots of noise algorithms and tricks, and lots of ways to use them, so let's make the world more interesting:
 
-There's lots of noise algorithms and additions, and lots of ways to use them.
+- Caves, carved out of the ground with 3D noise.
+- Biomes, with different heights, surface blocks, and numbers of trees.
+- Ores, in clusters, at different depths.
 
-- Layer noise for terrain generation
-- Use noise for unique terrain features
-- Caves, rivers
-- Biome generation
-- Voronoi noise for generating ore clusters?
+Before we start, a word on randomness.
+It's tempting to use a random number generator for things like "is there a tree here?", but a single global generator would make the result depend on the order in which chunks are generated.
+It would also force generation to happen one chunk at a time.
+Instead, every random decision in this chapter is a _hash_ of the world seed and the world position.
+That's deterministic, independent of order, and every chunk can compute it on its own.
 
-The order matters.
+## The order of phases
+
+The order in which we apply these matters:
+
+1. _Height_: the shape of the terrain, which now depends on the biome.
+2. _Ores_: replace some stone with ore.
+3. _Caves_: carve out the ground.
+4. _Structures_: place trees on the surface.
+5. _Mesh_.
+
+Ores come before caves, so a cave carves through ore just like any other stone, and cave walls can show ore.
+Caves come before structures, so we don't place a tree on ground that a cave later removes.
+Ores only replace stone, so they never appear on the surface.
+
+Add `Ores` and `Caves` to `ChunkGenerationPhase`, between `Height` and `Structures`.
+Both only depend on the world position, so they don't need any neighbours: a cave continues across a chunk border simply because the noise is continuous.
+Their neighbour requirement is `NONE`, and the load radius doesn't grow.
+
+Saved chunks store their phase by its index, so this change makes old saves invalid.
+If you continue a world with a save directory, delete its `chunk_*.bin` files.
+
+## The world configuration
+
+So far, the terrain settings lived in a `TerrainConfig` resource with a seed and some noise settings.
+We're about to get a lot more settings, so replace it with a `WorldConfig` resource that holds everything: the seed, the climate, the caves, the ores, and the biomes.
+
+Every world should be able to have its own settings, so I save the configuration as `world.json` in the save directory, next to the chunks.
+Derive serde's traits for `NoiseSettings` and everything in the configuration.
+With `#[serde(default)]` on `NoiseSettings`, the JSON only has to list what differs from the default.
+When there's no file yet, write the defaults, so there's something to edit.
+An invalid file is an error, rather than falling back to the defaults, because the terrain would no longer match the saved chunks.
+
+A plain `cargo run` recreates the file with the defaults every time, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit its `world.json`.
+Existing chunks are saved, so delete the `chunk_*.bin` files next to it to see the changes.
 
 ## Caves
 
-Caves can be generated almost separately, though it has to be before we place structures so we don't place trees in the air when a cave later carves out the ground below it.
-Similarly for rivers.
-For caves we can use the 3D simplex noise algorithm.
+For caves we use the 3D version of OpenSimplex2S.
+The simplest approach is a threshold: a voxel becomes air when the noise at its world position is above some value.
+The noise is roughly between $-1$ and $1$, so a threshold around $0.5$ carves out a few percent of the ground.
 
-### Steps performed
+Add an `area3` function to `NoiseSettings`, like `area2`, which samples every voxel of a chunk in the order of the voxel array: `x + CHUNK_WIDTH * (y + CHUNK_HEIGHT * z)`.
+That way, the noise of a voxel is at the same index as the voxel itself.
+Give the caves their own seed, for example the world seed plus some constant, otherwise the caves follow the hills.
 
-1. **Add a generation phase.** `ChunkGenerationPhase` gets a `Caves` phase before `Structures` (ores are added before it later on), and `next()` is updated to match.
-   Saved chunks store the phase by variant index, so chunks saved before this change are stale: if you continue a world with a save-directory argument, delete its `chunk_*.bin` files (a plain `cargo run` starts fresh anyway).
-2. **Declare the neighbors each phase needs.** Phases do not all need the same chunks to be ready, so each phase now says which ones, using `ChunkGenerationPhase::neighbor_requirement()`.
-   It returns a `NeighborRequirement { radius, diagonal }`: how many chunks away to look (0 is only the chunk itself), and whether chunks outside the same row or column count.
-   - `Height` and `Caves` need nothing, because noise is a pure function of the world position, so the chunk only reads and writes itself.
-   - `Structures` needs radius 1 including diagonals, because a tree near a corner can overflow into the diagonal chunk.
-   - `Mesh` needs radius 1 including diagonals: only touching chunks matter for hiding faces, but diagonal chunks can still write structures into this chunk.
-   These requirements form a dependency chain. `ChunkGenerationPhase::total_padding()`
-   adds their radii together, and the world loader adds that total to the visible
-   chunk radius. This keeps enough supporting chunks loaded for edge chunks to
-   reach `Done` without shrinking the visible radius.
-3. **Check readiness in one place.** The separate `neighbors_ready_for_structures` and `neighbors_ready_for_mesh` are replaced by `VoxelWorld::neighbors_ready_for(coord, phase)`, which checks every offset of the phase's requirement.
-4. **Make 3D noise available.** `NoiseSettings::area3` batches a chunk-sized volume using the same fractal settings as `sample3`, in voxel-index order.
-   Climate and biome-height maps are likewise sampled in 2D batches to produce a chunk's columns.
-5. **Add `Caves` to `WorldConfig`.**
-   It holds the `noise` settings and a `threshold`.
-   It is `#[serde(default)]`, so existing `world.json` files keep loading and get the default caves.
-6. **Carve.** `generate_caves` reads a batch of 3D noise values and sets a voxel to air when the value at its world position is above `threshold`.
-   Because the noise only depends on the world position, caves continue across chunk borders without needing to look at the neighbors.
-   Only the lowest layer is never carved, so caves do not open up the bottom of the world.
-   Caves can break through the surface, which gives cave entrances.
-   The noise has its own seed offset, so it does not correlate with the terrain.
-   Height, ore, cave, structure-origin, and mesh work all use `ChunkGenerationTask`. Structure placement is applied to the live world after the task completes, and voxel interaction waits until nearby structure generation is complete.
-7. **Test it.** One test checks that caves are a small part of the underground (the default is about 3%), and another that an old config without `caves` still loads.
+Only carve from $y = 1$ up to the surface, so caves never open up the bottom of the world.
+Caves can break through the surface, which gives us cave entrances for free.
 
-### Tuning
+Things to tune:
 
-- `threshold` decides how much is carved out: lower is more cave. Since the noise roughly spans `[-1, 1]`, `0.5` carves a few percent.
-- `noise.frequency` decides the size of the caves, and `octaves` makes their walls rougher.
-- Thresholding blobs gives round caverns. Tunnels need a different shape of noise, for example carving where the absolute value of the noise is close to zero.
+- `threshold` decides how much is carved: the lower, the more cave.
+- `frequency` decides the size of the caves, and `octaves` makes their walls rougher.
+- Thresholding noise gives round caverns.
+  Long tunnels need a different shape: for example, carve where the absolute value of the noise is close to zero, which follows the "zero lines" of the noise.
 
 ## Biomes
 
-Biomes change how the terrain looks: the height, the blocks on top, and how many trees grow.
+Biomes change how the terrain looks: its height, the blocks on top, and how many trees grow.
 The challenge is that the transition between two biomes must not be a cliff.
 
-### Steps performed
+### Climate
 
-1. **Pick an algorithm.** Biomes come from _climate noise_ rather than Voronoi cells.
-   Two extra low-frequency noise maps (temperature and humidity, roughly `[-1, 1]`) are sampled per column, using the same OpenSimplex2S as the height, but with their own seed offsets so they are not correlated.
-   Each biome has a target point in this temperature/humidity space, and the closest one wins.
-   The biome is a pure function of `(x, z)` and the seed, so it is never stored: not in chunks, and not in the save format.
-   Chunks still generate independently.
-2. **Remove `TerrainConfig`.** The seed is now part of the world, and the height noise settings moved into each biome.
-3. **Define `Biome`** (`src/biome.rs`).
-   Besides the climate position (`temperature`, `humidity`), it holds `height: NoiseSettings`, `surface` and `subsurface` voxels, and `tree_density`.
-   Add more fields (ores, structures) when they are needed, not before.
-4. **Define `WorldConfig`.**
-   It contains the `seed`, the `Climate` (both noise settings, and `blend`), and the `Vec<Biome>`.
-   It is serialized with serde to `world.json` in the save directory, next to the chunks, so every world can have its own settings.
-   A plain `cargo run` recreates it with the defaults, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit the `world.json` in it.
-   `NoiseSettings` and `NoiseType` therefore derive `Serialize` and `Deserialize` (the struct with `#[serde(default)]`, so JSON only has to list what differs from the default).
-   `WorldConfig::load_or_create` writes the defaults if there is no file yet, so there is something to edit.
-   An invalid file is an error, instead of falling back to the defaults, because the terrain would no longer match the saved chunks.
-5. **Create plains, desert, and mountains.**
-   Plains are mild and grassy with some trees, deserts are flat and sandy without trees, and mountains are tall (more octaves, high amplitude and bias) with a stone surface.
-6. **Blend the height.** `WorldConfig::column(x, z)` samples the climate and computes the distance of each biome to it.
-   The weight of a biome is `max(0, nearest + blend - distance)`, so the nearest biome always counts, and biomes that are at most `blend` further away fade in linearly.
-   The height is the weighted average of the height of each biome with a non-zero weight.
-   Deep inside a biome only that biome is sampled, and at a border both are, which makes the height continuous.
-   Every biome is sampled at the same world `(x, z)`, and the weights only depend on the position, so chunk borders show no seams either.
-7. **Dither the blocks.** Voxels cannot be averaged, so each column picks one biome for its surface, subsurface, and tree density, with a probability proportional to the weights.
-   The choice comes from a hash of the position (`hash01`), so it is deterministic, and independent of the order in which chunks generate.
-   This makes the border between grass and sand grainy instead of a straight line.
-8. **Use it in generation.** `generate_chunk_height` asks for the `Column` of each position and fills surface, two layers of subsurface (`SUBSURFACE_DEPTH`), and stone below.
-   `generate_structures` now visits every column and places a tree if `has_tree` says so, replacing the two hardcoded tree columns per chunk.
-   The tree is placed on the column's height, so it follows the terrain.
-9. **Test it.** One test checks that the config survives a JSON round trip.
-   The other walks over thousands of columns, checks that all three biomes occur, and that the height never changes more than a few blocks between neighbouring columns.
+I based my biomes on _climate_.
+Two extra noise maps, temperature and humidity, are sampled for every column, each with its own seed, so they're not correlated.
+Their frequency is much lower than that of the terrain, so climate changes slowly, over hundreds of blocks.
+Each biome has a target point in this temperature-humidity space, and the biome closest to the column's climate wins.
 
-### Tuning
+This makes the biome a pure function of the position and the seed.
+We never need to store it: not in the chunks, and not in the save files.
 
-- `climate` frequency decides the size of biomes. It should be much lower than the height frequency, otherwise biomes are smaller than the hills.
-- `blend` decides the width of the transition. `0` gives hard borders, and large values blend all biomes everywhere.
-- The temperature/humidity points decide how common each biome is: the more space around a point is closest to it, the larger the biome.
-- Existing chunks are saved, so after editing `world.json` in your save directory, delete the `chunk_*.bin` files next to it to see the changed configuration.
+Make a `Biome` struct with a name, its climate point (`temperature` and `humidity`), its own height `NoiseSettings`, a `surface` and `subsurface` voxel type, and a `tree_density`.
+Add more fields when you need them, not before.
+I made three biomes:
+
+- _Plains_: mild hills of grass and dirt, with some trees.
+- _Desert_: flat and sandy, without trees.
+- _Mountains_: tall, with more octaves, a large amplitude and bias, and a stone surface.
+
+### Blending the height
+
+If each column simply used the height of its nearest biome, we'd get cliffs at every biome border.
+Instead, near a border, we blend the heights of the biomes involved.
+
+For each column, compute the distance $d_i$ from its climate to each biome's point, and the nearest distance $d_{min}$.
+Then give each biome a weight
+
+$$w_i = \max(0, d_{min} + b - d_i)$$
+
+where $b$ is the blend width.
+The nearest biome always has a positive weight, and biomes that are at most $b$ further away fade in linearly.
+The height of the column is the weighted average of the heights of the biomes with a positive weight.
+Deep inside a biome only that biome counts, so we only sample one height noise; near a border, both are sampled and the height changes smoothly.
+Every biome samples at the same world position, so there are no seams at chunk borders either.
+
+A blend of $0$ gives hard borders again, and a large blend mixes all biomes everywhere.
+
+### Dithering the blocks
+
+We can't average voxel types: what's halfway between grass and sand?
+So each column picks _one_ biome for its surface, subsurface and tree density, with a probability proportional to the weights.
+The pick comes from a hash of the position, so it's deterministic.
+This makes the border between grass and sand grainy, rather than a straight line, which I think looks rather nice.
+
+I return all of this as a `Column` struct (height, surface, subsurface, tree density) from a `WorldConfig::column(x, z)` function, and a `columns(coord)` function that does the same for all columns of a chunk at once.
+The height phase now fills each column with its surface, two layers of subsurface, and stone below.
+
+### Trees
+
+Rather than two trees per chunk, the structures phase now visits every column, and places a tree if a hash of its position is below the column's tree density.
+The tree's origin is one voxel above the column's height, so trees follow the terrain.
 
 ## Ores
 
-Ores might depend on the biome, so they come after.
+Ores grow in clusters, so we want blobs of ore spread through the stone.
+This is where the Voronoi noise from chapter 9 comes in.
+Its value is $-1$ at a feature point and rises with distance, so a threshold close to $-1$ gives a small, roughly spherical blob around every feature point.
 
-### Steps performed
+Make an `Ore` struct with a name, the voxel type that replaces stone, a minimum and maximum height (in world y, inclusive), a `rarity`, and a `cluster_size`.
+Store the ores as a list in the `WorldConfig`, so every world can tune them.
+I made coal, iron, gold and diamond, which get rarer and deeper in that order, with smaller clusters for the rarer ores.
 
-1. **Define `Ore`** (`src/ore.rs`).
-   It has a `name`, the `voxel` that replaces stone, a `min_height` and `max_height` (world y, inclusive), a `rarity`, and a `cluster_size`.
-   Anything else (biome restrictions, vein shapes) can be added when it is needed.
-   `Ore` derives `Serialize` and `Deserialize`, and the list is stored in `WorldConfig::ores`, so every world can tune its own ores in `world.json`.
-2. **Create coal, iron, gold, and diamond** (`default_ores`).
-   They get rarer and deeper in this order, and the clusters of the rarer ores are smaller.
-   The voxel types (`StoneCoal` and so on) and their textures already existed.
-3. **Sample Voronoi noise.** Its value is `-1` at each feature point and rises with distance.
-   The frequency is `1 / (4 * cluster_size)`, so the cell width is four times the maximum cluster radius.
-4. **Place clusters with a threshold** (`Ore::contains`).
-   A voxel is ore when its value is at most `-1 + 0.5 * cbrt(rarity)`.
-   This gives each feature point a roughly spherical cluster with radius `cluster_size * cbrt(rarity)`.
-   A zero rarity produces no ore. Positions outside the height range are rejected first.
-5. **Seed each ore separately.** `WorldConfig::ore_at` gives every ore its own seed, derived from the world seed and its index, otherwise all ores would sit at the same cluster centers.
-   Where clusters of two ores overlap, the first one in the list wins.
-6. **Add `Ores`.** It is a new `ChunkGenerationPhase` after `Height` and before `Caves`.
-   Like height and caves it needs no neighbors, because `contains` is a pure function of the world position, so clusters continue across chunk borders.
-   It runs before the caves, so caves carve through ore like through any other stone, and cave walls can show ore, with no need to check for air.
-   It only replaces `Stone` voxels, so ore does not appear on the surface.
-   As with the caves, the phase indices changed, so delete the `chunk_*.bin` files of any world you continue.
-7. **Test it.** The tests check that every ore occurs, never outside its height range, that rarer ores are less common and ore is sparse overall, that ore voxels form clusters, and that the ores survive a JSON round trip.
+For each ore:
 
-### Tuning
+- Sample 3D Voronoi noise with a frequency of $1 / (4 \cdot \text{cluster size})$, so each cell is four times as wide as the largest cluster.
+- A stone voxel within the height range becomes ore when the noise is at most $-1 + 0.5 \sqrt[3]{\text{rarity}}$.
+  The cube root makes `rarity` scale roughly with the volume of a cluster, rather than its radius.
+  A rarity of zero produces no ore.
+- Give every ore its own seed, derived from the world seed and its index.
+  Otherwise all ores would cluster around the same points.
 
-- A cell is `4 * cluster_size` wide. The `rarity` parameter scales cluster volume approximately linearly; it is no longer the probability of choosing a cell.
-- Every cell now has a cluster, rather than a random subset of cells with varied radii. Existing configurations still load, but generated ore distributions change.
-- Clusters are cut off by the height range, so a wide range spreads one ore over more depth, and a narrow one makes it a layer.
+Where clusters of two ores overlap, the first one in the list wins.
 
-## Trees and other structures
+Things to tune:
 
-Based on the biome, randomly place trees and other structures.
-We also don't want for example ores to be places inside underground structures, so structures also need to come after them.
+- Every cell has a cluster, so `cluster_size` also decides how far apart clusters are.
+- The height range cuts clusters off, so a wide range spreads an ore over more depth, and a narrow one turns it into a layer.
+
+## Testing
+
+It's hard to check a whole world by flying around, so this is a good place for a few tests.
+Some ideas:
+
+- Caves carve out only a small part of the underground.
+- All biomes occur somewhere, and the height never jumps more than a few blocks between neighbouring columns.
+- Every ore occurs, never outside its height range, and rarer ores are less common.
+- The configuration survives a round trip through JSON.

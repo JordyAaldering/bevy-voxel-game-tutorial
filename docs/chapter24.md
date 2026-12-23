@@ -1,39 +1,145 @@
 # Shadows
 
-Voxel and marching cubes terrain can cast shadows, based on the time of day (the direction of the sunlight).
-That might not be too hard, it seems that bevy-voxel-world already has something like this so we can learn from it.
-However, we also need to cast shadows from meshes, like trees, or from entities like the player.
+In the previous chapter, we replaced Bevy's lighting with our own voxel lighting, and lost shadows along the way.
+Sky light already darkens caves and the ground under overhangs, but it's the same all day, and it doesn't know where the sun is.
+I want the voxel terrain and the marching-cubes terrain to cast shadows based on the time of day, the direction of the sunlight.
+
+That alone might not be too hard; it seems that [bevy_voxel_world](https://crates.io/crates/bevy_voxel_world) already has something like it, so we can learn from it.
+However, we also need shadows from meshes, like trees, and eventually from entities like the player.
 How do we achieve this?
-It does not need to be perfect, but a blocky shadow for trees would look bad, it really needs to conform somewhat to the shape of the mesh.
+It doesn't need to be perfect, but a blocky shadow for a tree would look bad: it really needs to follow the shape of the mesh.
 
-## Current idea
+> This chapter is still a work in progress.
+> The shadows work, but they haven't been tuned yet.
 
-Keep voxel lighting as the only lighting model.
-A depth-only _sun view_ renders nearby voxel terrain, marching-cubes terrain, and ordinary meshes from the direction of the sunlight into a shadow texture.
-The normal voxel shader then compares each fragment's position and depth in that sun view with the stored depth: if another surface is closer to the sun, only the skylight is dimmed.
-This produces a shadow shaped like a tree's actual canopy without projecting or clipping shadow geometry onto the terrain, and the shadow radius can be smaller than the loaded world.
+## Shadow mapping
 
-1. Add a sun camera with an orthographic projection and a depth-only render target, centred around the player and limited to the configured shadow distance.
-2. Move and rotate the sun camera as the time of day changes, so its view always points along the sunlight. The signed `TimeOfDay` fraction traces the x-y orbit `sun_from_player = (sin(TAU * fraction), -cos(TAU * fraction), 0)`: midnight is below the player, quarter-day is on +X, noon is above the player, and three-quarter-day is on -X. The camera stays one shadow distance from the Player root and looks back at it with +Z as its fixed up vector, so the noon and midnight rotations stay stable. It continues through the horizons and below-world night half instead of clamping or stopping; the existing 0..2-distance orthographic range still places the player at the middle of the view. This still only moves a depth view: there are no casters, samples, visible shadows, materials, or extra lights yet.
-3. Render the nearby voxel and terrain meshes into the sun view, using the same geometry as the normal world. Give the
-   actual `VoxelMesh` and `TerrainMesh` child entities `RenderLayers` membership in both layer 0 and layer 1 when they
-   spawn. Bevy compares camera and mesh render layers directly; layers are not inherited from `Chunk` through `ChildOf`.
-   Keeping layer 0 preserves the ordinary view, while layer 1 admits those same `Mesh3d` handles to the depth-only sun
-   camera without another entity or asset. Remeshing replaces data through the existing handles, so the child identity
-   and dual-layer membership survive. The sun view's frustum and each mesh's AABB still select only nearby loaded chunk
-   geometry. This step only fills depth: it does not sample it, alter materials or shaders, or create visible shadows or
-   another light.
-4. Render mesh structures and other shadow-casting entities into the same sun view. `RenderLayers` are not inherited through a scene hierarchy, so the sync system tags the actual `Mesh3d` descendants with layers 0 and 1. A placed mesh root and an explicitly marked `SunShadowCaster` hierarchy are handled the same way. Newly spawned glTF descendants are discovered after an asynchronous scene finishes loading, while a marker added to an existing hierarchy triggers a one-time subtree traversal. This preserves the exact mesh and material assets, including their transforms, and keeps the current camera-only player excluded until it has visible geometry. This step still only records depth and does not sample it or create visible shadows.
-5. Give cutout materials a matching depth pass that discards transparent pixels, so leaves cast shadows with the holes in their textures rather than as solid quads. The sun camera already uses Bevy's depth prepass, and `StandardMaterial` uses its matching prepass shader for `AlphaMode::Mask` and `AlphaMode::AlphaToCoverage`. Set the chapter-24 chunk material's atlas to `AlphaMode::Mask(0.5)` so its transparent glass pixels are discarded in both the normal fragment shader and the depth prepass. glTF materials carry their own alpha mode: future cutout leaf assets will use the same mechanism automatically, while the current Kenney tree palette texture is fully opaque and therefore has no texture holes to discard.
-6. Pass the shadow texture and its view-projection matrix to the chunk-light material. The chapter-24 extension binds the persistent Depth32Float image with its comparison sampler at 102/103 and a `Mat4` clip-from-world matrix at 101. Material creation uses a 1x1 placeholder because it precedes the sun target; PostUpdate then copies the real handle and recomputes the matrix from the authoritative camera `Transform` plus `Projection` in the same update. An unchanged handle and matrix do not invalidate the material. These bindings are deliberately not sampled yet, so visible output remains unchanged.
-7. In the fragment shader, transform the normal-biased world position into reverse-Z sun coordinates and average four hardware `textureSampleCompare` PCF taps. A small reverse-Z depth bias limits self-shadowing, the comparison sampler passes receivers at or above stored depth, and receivers outside the finite sun frustum stay fully lit. This step computes `shadow_visibility` but deliberately leaves the visible lighting equation unchanged; step 8 is its first consumer.
-8. Multiply the sky-light contribution by the shadow visibility before choosing between block and sky light:
-   `level = max(block_light, sky_light * sun_intensity * shadow_visibility)`. Only the baked sky term is
-   attenuated, so emissive block light remains visible in shadow. The existing exponential falloff, minimum
-   night brightness, face shading, fog, and other post-lighting processing still run afterward and are not
-   multiplied by visibility. For debugging, chapter 24 registers reflected `DebugShaderSettings` in the editor.
-   The facility starts enabled but its default `Normal` mode leaves the game image untouched; switch it at runtime
-   to `SunDepth` to replace the player view with a full-screen raw reverse-Z load of the persistent sun depth map.
-   Switching back immediately removes the diagnostic post-process instead of retaining an unnecessary binding or
-   draw.
-9. Tune the shadow distance, resolution, bias, and filtering so shadows remain stable without rendering more of the world than necessary.
+The classic technique for this is [_shadow mapping_](https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping), which is also what Bevy uses for its own lights.
+The idea is simple:
+
+1. Render the scene from the light's point of view, but only keep the depth: how far the nearest surface is from the light, for every pixel.
+   This is the _shadow map_.
+2. When drawing the scene normally, compute for every pixel where it would be in the light's view, and compare its depth with the shadow map.
+   If the shadow map has something closer to the light, something is between this pixel and the sun, so it's in shadow.
+
+Because the shadow map is just a render of the actual meshes, a tree's shadow has the shape of the tree's actual canopy, without us projecting any geometry onto the terrain.
+We keep our voxel lighting as the only lighting model, and use the shadow map only to dim the sky light.
+Block light from a glowing block should still shine in the shadows.
+
+## The sun view
+
+The sun is infinitely far away, so its rays are parallel.
+That's what an _orthographic_ projection does: no perspective, objects don't get smaller with distance.
+Spawn a second `Camera3d` with an `OrthographicProjection` for the sun.
+
+We can't render shadows for the whole loaded world, and we don't need to: shadows far away are hardly visible.
+So the sun camera only covers a box around the player, a _shadow distance_ to each side (I use 128 blocks).
+Use `ScalingMode::Fixed` with a width and height of twice the shadow distance, and a depth range of the same size.
+I put both the shadow distance and the resolution of the shadow map (2048 by 2048) as settings on a `SunShadowPlugin`.
+
+The camera shouldn't produce an image, only depth:
+
+- Give it `RenderTarget::None` with the size of the shadow map, so it has no colour target.
+- Add a `DepthPrepass`, so Bevy renders the depth of everything it sees.
+- Give it a lower camera `order` than the player camera, so it renders first.
+
+### Following the sun
+
+Every frame, move the sun camera so it looks along the sunlight at the player.
+The sun orbits in the x-y plane, using the same time of day as the sky light:
+
+$$\text{sun direction} = (\sin(2\pi t), -\cos(2\pi t), 0)$$
+
+where $t$ is the fraction of the day.
+At midnight the sun is below the player, at noon it's straight above, and in between it's on the $+x$ or $-x$ side.
+Place the camera one shadow distance from the player, in the direction of the sun, and point it at the player with `looking_at`.
+
+There's a catch with `looking_at`: it needs an "up" direction, and the usual `Vec3::Y` is parallel to the view direction at noon and midnight, which makes the rotation undefined.
+The sun never moves along z, so `Vec3::Z` works as a fixed up direction for the whole orbit.
+
+### Copying the depth
+
+Bevy renders the camera's depth into a texture it manages itself, and throws it away after the frame.
+We need it in our chunk shader, and wgpu can't render into and sample from the same depth texture in one pass.
+So after the sun camera's prepass, I copy its depth into a persistent `Depth32Float` image of our own.
+That copy happens in the render world: a system in the `Core3d` schedule, ordered after `Core3dSystems::Prepass` and before `Core3dSystems::MainPass`, records a texture copy for the sun camera only.
+
+## Choosing what casts shadows
+
+What should the sun camera render?
+Bevy has [`RenderLayers`](https://docs.rs/bevy/latest/bevy/camera/visibility/struct.RenderLayers.html) for this: a camera only sees entities that share one of its layers.
+Everything is on layer 0 by default.
+Put the sun camera on layer 1, and give everything that should cast shadows both layers 0 and 1, so the player camera still sees it too.
+
+Be careful: render layers aren't inherited by children.
+Bevy compares the layers of the camera with those of the entity that has the `Mesh3d`, so the layers must go on the mesh entities themselves:
+
+- For chunks, that's the voxel-mesh and terrain-mesh children from chapter 19.
+  Give them both layers when they're spawned.
+  Remeshing replaces the mesh behind the existing handle, so they keep their layers.
+- For mesh structures and other models, the meshes are deep inside a scene hierarchy, and they only appear once the scene has loaded.
+  I watch for new `Mesh3d` entities with an `Added<Mesh3d>` query, and give them both layers if one of their ancestors is a mesh structure, or has a `SunShadowCaster` marker.
+  Adding the marker to an existing hierarchy tags all meshes in it at once.
+
+The sun camera has its own view frustum, so Bevy's normal culling makes sure it only renders the chunks and models near the player.
+
+### Leaves
+
+A leaf texture with holes should cast a shadow with holes, not a solid square.
+Bevy's depth prepass already handles this for a `StandardMaterial` with `AlphaMode::Mask`: it discards the transparent pixels, just like the normal pass.
+We set the chunk material to `AlphaMode::Mask(0.5)` in chapter 20, so our transparent blocks already cast the right shadows.
+Models from glTF files carry their own alpha mode, so cutout leaves on a model will work the same way.
+
+## Sampling the shadow map
+
+Our chunk material from the previous chapter gets three new bindings: the shadow map, a _comparison sampler_ for it, and the sun camera's view-projection matrix.
+The matrix converts a world position into the sun camera's clip space; compute it from the sun camera's `Transform` and `Projection` every frame, and only update the material when it actually changed.
+The material is created before the sun camera exists, so start with a 1 by 1 placeholder image and replace it once the real one is there.
+
+In the fragment shader:
+
+1. Move the fragment's world position a little along its normal, and multiply it by the sun matrix.
+2. Convert the result to texture coordinates, and the depth in the sun view.
+3. If it's outside the sun view, it's further away than the shadow distance, so treat it as fully lit.
+4. Otherwise, compare its depth with the shadow map using `textureSampleCompare`.
+
+A comparison sampler doesn't return the stored depth, but whether the comparison passes, as 0 or 1.
+Better still, with linear filtering the GPU compares four neighbouring texels and blends the results, which softens the edges of shadows for free.
+I take four such samples around the position and average them, which is called _percentage-closer filtering_ (PCF).
+
+Bevy uses _reverse-Z_ depth: near is 1 and far is 0.
+So a surface closer to the sun has a _larger_ depth, and a fragment is lit when its depth is greater than or equal to the stored depth.
+Set the sampler's comparison function accordingly.
+
+### Shadow acne
+
+Without care, surfaces shadow themselves: the shadow map has a limited resolution, so a surface is sometimes just behind its own depth in the shadow map.
+That gives a striped pattern called _shadow acne_.
+The two usual fixes, which I use both of:
+
+- A _normal bias_: move the position a little away from the surface, along its normal, before projecting it (I use $0.3$ blocks).
+- A _depth bias_: move the compared depth a tiny bit towards the sun.
+
+Too much bias and shadows detach from the objects that cast them, which is called _peter-panning_; that's something to tune.
+
+## Applying the shadow
+
+Finally, multiply the sky light by the shadow visibility before combining it with the block light:
+
+$$\text{level} = \max(\text{block}, \text{sky} \cdot \text{sun intensity} \cdot \text{visibility})$$
+
+Only the sky light is dimmed, so glowing blocks still light up the shadows.
+The minimum brightness, face shading, and fog are applied afterwards, as before, so shadows never become pitch black.
+
+## Debugging the shadow map
+
+When something's wrong with shadows, it's very hard to tell what from the shadows alone.
+So I added a debug view that replaces the game view with the raw contents of the shadow map: black where nothing was rendered, and brighter for surfaces closer to the sun.
+It's a `DebugShaderSettings` resource with a mode, `Normal` or `SunDepth`, that you can switch in the editor's resources tab.
+In `SunDepth` mode, a full-screen post-process pass draws the shadow map over the player camera's image.
+See the [post-processing example](https://bevy.org/examples/shaders/custom-post-processing/) for how to set up such a pass.
+
+## Still to do
+
+The shadows need tuning: the shadow distance, the resolution of the shadow map, the biases, and the filtering.
+The goal is stable shadows that don't flicker when the player moves, without rendering more of the world than necessary.

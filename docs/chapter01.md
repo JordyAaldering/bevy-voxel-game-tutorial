@@ -190,7 +190,8 @@ We want to rotate relative to the camera's orientation: `rotate_local_x` rotates
 Keep `rotate_y` for horizontal rotation, though.
 That one should stay around the world's y-axis, otherwise looking left and right after looking down tilts the camera sideways.
 
-> If you keep moving the mouse up, the camera rotates past straight up and ends up upside down. I haven't bothered to prevent this, but if you want to, read the camera's yaw and pitch with `transform.rotation.to_euler(EulerRot::YXZ)`, clamp the pitch to just under $\pm\frac{\pi}{2}$, and rebuild the rotation with `Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)`.
+> If you keep moving the mouse up, the camera rotates past straight up and ends up upside down.
+> I haven't bothered to prevent this, but if you want to, read the camera's yaw and pitch with `transform.rotation.to_euler(EulerRot::YXZ)`, clamp the pitch to just under $\pm\frac{\pi}{2}$, and rebuild the rotation with `Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)`.
 
 ## Moving around
 
@@ -257,7 +258,8 @@ We solve this by scaling time-dependent systems according to the time elapsed si
 If we move 10 units per second, and we have 5 frames per second, that means for each of those frames we should move $10 / 5 = 2$ units.
 If in the next second our frame rate increases to 20 FPS, we should move $10 / 20 = 0.5$ units per frame.
 
-> Alternatively, this is where the `FixedUpdate` schedule comes into play. It runs at a fixed time interval, typically slower than the frame rate, and is often used for time-dependent, compute-intensive systems like physics.
+> Alternatively, this is where the `FixedUpdate` schedule comes into play.
+> It runs at a fixed time interval, typically slower than the frame rate, and is often used for time-dependent, compute-intensive systems like physics.
 
 In Bevy, the time elapsed since the previous frame is stored in the `Time` resource.
 We access it with `Time::delta_secs()`, which we multiply with the movement delta to make it independent of the frame rate.

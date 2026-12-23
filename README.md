@@ -50,7 +50,7 @@ AI-generated text can serve as a placeholder, but the final tutorial text is alw
 
 ## Chapters
 
-The first five chapters are in a readable state, and the rest are still a work in progress.
+The first five chapters are in a readable state, the rest are placeholders, but should be sufficient to follow along.
 
 1.  [Setting the scene](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter01.html)
 2.  [Inspecting the world](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter02.html)
@@ -75,3 +75,4 @@ The first five chapters are in a readable state, and the rest are still a work i
 21. [Structure editor](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter21.html)
 22. [Mesh structures](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter22.html)
 23. [Lighting](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter23.html)
+24. [Shadows](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter24.html)

@@ -1,110 +1,129 @@
 # Terrain generation
 
 So far, our chunks have been filled with simple patterns.
-Now we'll use noise to generate a continuous landscape across the world.
-The same world coordinates must always produce the same result, so the terrain stays consistent when neighboring chunks are generated at different times.
+Now we'll use _noise_ to generate a continuous landscape across the world.
+It's also time to make our chunks a more realistic size: I use chunks of $32 \times 64 \times 32$ voxels from now on.
+Because everything we've written so far uses `CHUNK_WIDTH` and `CHUNK_HEIGHT`, that should only be a matter of changing two constants.
+
+There's one important requirement for the terrain.
+The same world position must always produce the same result, no matter when or in which order chunks are generated.
+Otherwise, the terrain wouldn't line up when neighbouring chunks are generated at different times, and the world would look different every time you load it.
 
 ## Noise algorithms
 
-Noise functions turn coordinates into smoothly changing values.
-They are useful for terrain because nearby positions receive similar values, unlike purely random values, which would produce abrupt changes from one block to the next.
+A noise function turns coordinates into smoothly changing values.
+That's useful for terrain because nearby positions get similar values.
+Purely random values, on the other hand, would produce a wild jump from one block to the next.
 
-Perlin noise is a familiar choice, but we'll use OpenSimplex2S, the smooth variant of OpenSimplex2.
-The [OpenSimplex2 source](https://github.com/KdotJPG/OpenSimplex2) and the [OpenSimplex2S reference implementation](https://github.com/KdotJPG/OpenSimplex2/blob/master/java/OpenSimplex2S.java) are useful references.
-You can also use an existing noise crate instead of writing or adapting an implementation yourself.
+_Perlin noise_ is probably the best-known choice, but it has visible artefacts along the axes of its grid.
+I'll use [OpenSimplex2S](https://github.com/KdotJPG/OpenSimplex2), the smooth variant of OpenSimplex2, instead.
+Its [reference implementation](https://github.com/KdotJPG/OpenSimplex2/blob/master/java/OpenSimplex2S.java) is a single file, and translating it to Rust is a nice exercise.
+Of course, you can also use an existing crate like [noise](https://crates.io/crates/noise) instead of writing it yourself.
 
 At a high level, OpenSimplex2S works like this:
 
-1. Transform the sample coordinates into a skewed lattice space.
-   This lets the algorithm use a simplex-shaped tiling rather than the square grid of the input coordinates.
+1. Transform the sample coordinates into a _skewed_ lattice space.
+   This lets the algorithm use a tiling of triangles (in 2D) or tetrahedra (in 3D), rather than the square grid of the input coordinates.
+   That's what removes the grid artefacts of Perlin noise.
 2. Find the nearby lattice vertices that can contribute to the sample.
-3. Use the seed and each vertex's lattice coordinate to choose a repeatable gradient direction.
-4. For each vertex, compare its gradient with the vector from that vertex to the sample.
-   Fade contributions smoothly with distance so distant vertices have no effect.
-5. Add the contributions together to get the noise value.
+3. Use the seed and each vertex's lattice coordinate to pick a repeatable gradient direction for that vertex, using a hash.
+4. For each vertex, take the dot product of its gradient with the vector from that vertex to the sample.
+   Fade that contribution smoothly with distance, so vertices further away have no effect.
+5. Add the contributions together to get the noise value, roughly between $-1$ and $1$.
 
-The result is deterministic for a given seed and position, and changes smoothly as the position moves.
-The 2D form is enough for a heightmap: sample each horizontal x/z position to get a height.
-The 3D form can later be used for volumetric features such as caves.
-A 4D form is often useful when a fourth coordinate, such as time, is needed for animation, but we do not need it for this terrain.
+Because the gradients only depend on the seed and the lattice coordinates, the result is deterministic, which is exactly the requirement from before.
+The 2D version is enough for a height map: sample each horizontal $(x, z)$ position to get the height of that column.
+We'll use the 3D version later for caves.
 
-If you adapt an existing implementation, focus on the dimensions and sampling interface the game needs rather than rewriting the algorithm from scratch.
-In Rust, pay attention to integer overflow in the hash: where the source relies on wraparound, use wrapping arithmetic rather than ordinary operations that can panic in debug builds.
-Our 2D and 3D OpenSimplex2S and Voronoi implementations use `f32` coordinates, `i32` seeds and lattice coordinates, and wrapping `u32` hashes.
-Octave seeds wrap at 32 bits. The 32-bit hash and floating-point precision produce different fields from the earlier 64-bit implementation; `f32` also loses positional precision at large coordinates.
-World configuration seeds must fit in the signed 32-bit range; older configurations outside that range need a new seed.
-Previously saved chunks retain their old terrain, so mixing them with newly generated chunks can create visible seams.
+If you translate the Java code, pay attention to integer overflow in the hash.
+Java's integers silently wrap around, which the hash relies on, but Rust panics on overflow in debug builds.
+Use the wrapping operations (`wrapping_add`, `wrapping_mul`), or the `Wrapping` type, wherever the original relies on it.
+I use `f32` coordinates, `i32` seeds, and wrapping `u32` hashes.
+
+> `f32` has about seven significant digits.
+> Far away from the origin, say a million blocks, that's no longer enough to tell neighbouring voxels apart, and the terrain gets blocky.
+> That's far enough for me; if you want to go further, sample in `f64`.
+
+While you're at it, I also implemented a simple _Voronoi_ noise.
+It places one pseudo-random feature point in every grid cell, and its value depends on the distance to the nearest feature point: $-1$ at a feature point, rising further away.
+We don't need it yet, but we'll use it for ore clusters later.
 
 ## Visualizing noise
 
 Before using a noise function to generate a world, it helps to see what it produces.
-The `examples/noise.rs` example samples a 2D grid, maps the noise range from `[-1, 1]` to grayscale values from `[0, 255]`, and saves the result as an image.
-Run it with `cargo run --example noise` and inspect `noise.png`.
+I made a small standalone program in the `examples` folder that samples a $1024 \times 1024$ grid, maps the noise from $[-1, 1]$ to grey values in $[0, 255]$, and saves the result as an image with the [image](https://crates.io/crates/image) crate.
+Run it with `cargo run --example noise` and open `noise.png`.
 
-Keeping this visualization in `examples` makes it a standalone development tool rather than part of the game.
-It can quickly reveal problems such as a flat result, unexpected repetition, or features at the wrong scale.
-If the noise code changes, regenerate the image and compare it before wiring the result into terrain.
+Keeping this in `examples` makes it a development tool, rather than part of the game.
+It quickly reveals problems such as a flat result, visible repetition, a grid pattern, or features at the wrong scale.
+If you change the noise code, regenerate the image and compare.
 
 ## Testing the noise
 
-The image is useful for visual inspection, but it does not replace automated tests.
-Add tests for important properties of the noise function, such as deterministic output for a fixed seed and position, and different output when the seed changes.
-Also test the settings and chunk-sampling helpers so their world-coordinate mapping agrees across chunk boundaries.
+An image is useful for checking by eye, but it does not replace automated tests.
+I'd recommend writing tests for the important properties of the noise, for example:
 
-Research QuickCheck for Rust? (If it is even applicable to our game.)
+- The same seed and position always give the same value.
+- A different seed gives a different result.
+- Values stay within $[-1, 1]$.
+- Sampling a whole chunk gives the same values as sampling each position separately, so chunks line up at their borders.
 
 ## Tuning noise
 
 A single noise layer gives broad, smooth shapes.
-To add finer details, sample additional layers called _octaves_.
-Each octave uses a higher frequency and a lower amplitude than the previous one; combining them adds smaller features on top of the larger ones.
+To add finer detail, we sum several layers, called _octaves_.
+Each octave uses a higher frequency and a lower amplitude than the previous one; that adds smaller features on top of the larger ones, like hills with bumps on them.
+This is often called _fractal_ noise.
+Give each octave its own seed (I simply add the octave's index to the seed), otherwise the layers line up in strange ways.
 
-The terrain settings control how the noise is sampled and scaled:
+I bundle all parameters in a `NoiseSettings` struct, independent of the seed:
 
-- `frequency` controls the size of the features.
-Lower frequency stretches the pattern over a larger area; higher frequency makes features smaller and more frequent.
-- `octaves` controls how many noise layers are combined.
-- `persistence` is the amplitude multiplier for each successive octave.
-- `lacunarity` is the frequency multiplier for each successive octave.
-- `amplitude` scales the combined noise into a height variation.
-- `bias` shifts that variation up or down to set the approximate base height.
+- `frequency` controls the size of the features, in cycles per block.
+  A lower frequency stretches the pattern over a larger area; a higher frequency makes features smaller and more frequent.
+  The default of $0.01$ gives a hill about every hundred blocks.
+- `octaves` controls how many layers are summed.
+- `persistence` is the amplitude multiplier for each successive octave, typically $0.5$.
+- `lacunarity` is the frequency multiplier for each successive octave, typically $2$.
+- `amplitude` scales the combined noise, for terrain the height variation in blocks.
+- `bias` is added at the end, for terrain the base height that the noise varies around.
 - `offset` moves the sampled pattern without changing its shape.
 
-Adding more octaves costs more to evaluate, so start with a small number and add them only if the terrain benefits from the extra detail.
+Divide the sum of the octaves by the sum of their amplitudes before applying `amplitude` and `bias`.
+That keeps the result between $-1$ and $1$, no matter how many octaves you use, so the output lies in $[\text{bias} - \text{amplitude}, \text{bias} + \text{amplitude}]$.
 
-## Benchmarking the noise
+Every octave costs another evaluation of the noise, so start with a small number and only add more if the terrain benefits from the extra detail.
+I also give the settings a `noise_type`, so the same settings can be used for OpenSimplex2S or Voronoi noise.
 
-When the noise function is in place, use Criterion to measure its performance and catch regressions when changing the implementation or adding octaves.
-Benchmark representative workloads, such as sampling a chunk-sized heightmap, rather than relying only on a single noise call.
-Treat small differences cautiously: benchmark results can vary between machines and may not reflect the cost in the full game.
+> If you want to measure how fast your noise is, [Criterion](https://crates.io/crates/criterion) is the go-to crate for benchmarks in Rust.
+> Benchmark realistic work, such as sampling a whole chunk, rather than a single noise call.
 
 ## GPU implementation
 
-Noise generation is a perfect candidate for GPU implementation.
-It parallelizes very well, and is completely separate from the game logic.
-However, executing GPU code is not trivial, so we'll save this for a later chapter, when performance becomes a concern.
+Noise generation is a perfect candidate for the GPU.
+It parallelizes very well: every sample is independent of all the others, and it's completely separate from the game logic.
+However, executing GPU code is not trivial, so we'll save this for chapter 18, when performance becomes a concern.
 
-## Terrain generation
+## Generating terrain
 
-Use the 2D noise as a heightmap.
-For every horizontal world position `(x, z)`, sample the noise to get the height of that column.
-It is important to use world coordinates rather than coordinates local to the chunk: otherwise, every chunk would start the same pattern again at its own origin, and the terrain would not line up at chunk boundaries.
+Use the 2D noise as a height map.
+For every horizontal world position $(x, z)$, sample the noise to get the height of that column.
+It's important to use _world_ coordinates rather than coordinates local to the chunk.
+Otherwise, every chunk would start the same pattern again at its own origin, and the terrain wouldn't line up at chunk borders.
 
-The `NoiseSettings::area2` helper samples every x/z position in a chunk and returns the results in row-major order.
-The index is `x + z * CHUNK_WIDTH`, matching the order used to fill the heightmap.
-It converts the chunk coordinate to a world-space origin before sampling, so adjacent chunks sample adjacent positions.
-A single-position sample is also useful for queries such as determining the player's spawn height.
+I added an `area2` function to `NoiseSettings`, which samples every $(x, z)$ position of a chunk and returns the values in row-major order, at index `x + z * CHUNK_WIDTH`.
+It converts the chunk coordinate to the chunk's world-space origin and adds the local position, so adjacent chunks sample adjacent positions.
+A function that samples a single position is useful too, for example to find the height at which to spawn the player.
 
-Put the seed and height settings in a `TerrainConfig` resource.
-A seed lets you reproduce a terrain layout while still making other worlds possible by changing one value.
-Initialize the resource when building the app and pass it to both chunk generation and player spawning.
-For example, the default settings use a base height near 20 blocks and a height variation of about 10 blocks; frequency determines how broadly those hills spread across the world.
+Put the seed and the height settings in a `TerrainConfig` resource.
+A seed lets you reproduce the same terrain, while still allowing completely different worlds by changing a single value.
+Initialize the resource when building the app, and pass it to the chunk generation.
+I use a base height of $20$ blocks and a variation of $10$ blocks, with the default frequency.
 
-For each sampled column, convert the noise value to a valid voxel height and clamp it to the chunk's vertical bounds.
-Set the top voxel to grass, the two layers beneath it to dirt, and the remaining voxels below to stone.
-This gives us a simple material profile while keeping the surface shape controlled by noise.
-Add `Stone` to `VoxelType` and select its atlas tile in the texture lookup function.
+For each column, convert the noise value to a voxel height and clamp it to the chunk's vertical bounds.
+Make the top voxel grass, the two layers beneath it dirt, and everything below that stone.
+That gives us a simple profile, while the surface shape is controlled by the noise.
+Add `Stone` to `VoxelType`, and pick its tile from the spritesheet in the texture function.
 
-Finally, spawn the player above the terrain rather than at a fixed height.
-Sample the same height settings at the player's starting x/z position and place the player's feet one block above that surface.
-Use the same seed and settings as chunk generation so the player position matches the terrain that will be generated beneath them.
+Finally, spawn the player above the terrain, rather than at a fixed height.
+Sample the height at the player's starting position with the same seed and settings, and place the player's feet one block above the surface.
+Otherwise you either fall from the sky, or spawn inside a mountain.

@@ -61,7 +61,8 @@ Later chapters swap the material through this resource.
 
 The screenshot at the top of this chapter has the wireframe of the `DebugGizmosPlugin` turned off.
 
-> When we start generating chunks dynamically, we'll need a more deliberate strategy for handling chunks that are not ready yet. Throughout chapters, we'll incrementally improve the strategy.
+> When we start generating chunks dynamically, we'll need a more deliberate strategy for handling chunks that are not ready yet.
+> Throughout chapters, we'll incrementally improve the strategy.
 
 ## Adjusting the mesh generation
 
