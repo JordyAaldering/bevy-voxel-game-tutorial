@@ -51,6 +51,7 @@ It will hold the movement speed and mouse sensitivity.
 More settings will follow in later chapters, so give it its own `settings` module with a `SettingsPlugin`, instead of putting it in the player module.
 You can implement the `Default` trait, or derive it with the [better_default](https://crates.io/crates/better_default) crate.
 I prefer the latter because the default values stay close to the struct definition.
+Import its derive with `use better_default::Default;`, which shadows the standard one, and write the value above each field, as in `#[default(15.0)]`.
 Keep the mouse sensitivity from the previous chapter, but give the movement speed a default of 15 instead of 5.
 
 Our systems need access to these settings, so make `InputSettings` a Bevy resource by deriving `Resource` and register it with the app using `init_resource::<InputSettings>()`.
@@ -111,5 +112,8 @@ While we're adding debug tools, let's also draw the edges of every triangle.
 In the next chapter, we are going to build our own mesh, so it can be useful to visualize how the Bevy cube is constructed, and it will be easier to debug if we can see the triangles.
 Bevy's `WireframePlugin` (in `bevy::pbr::wireframe`) does this.
 Add it, and insert a `WireframeConfig` resource with `global: true` to show wireframes on all meshes.
+Wireframes are a native-only feature, so they won't show up if you build the game for the web.
+
 I put both in a small `DebugGizmosPlugin` with a `wireframe` field that sets `global`, so it's easy to turn off.
+This is the plugin with fields promised earlier: `build` gets `&self`, so it reads the field (`global: self.wireframe`), and `main` adds the plugin as `DebugGizmosPlugin { wireframe: true }`.
 It's called gizmos because later chapters will draw debug gizmos from the same plugin.

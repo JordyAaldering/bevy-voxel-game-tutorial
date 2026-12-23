@@ -19,7 +19,7 @@ If every voxel stores references to its neighbours, we add more data and make ch
 
 Every byte of extra data blows up when we have millions of voxels, so we need to be extremely careful about what we store, and where.
 
-I wouldn't be surprised if more complicated voxels, like chests or furnaces, will ultimately become entities.
+I wouldn't be surprised if more complicated voxels, like chests or furnaces, ultimately end up as entities.
 We are working with an Entity Component System, after all.
 I'll leave that to a future chapter.
 
@@ -49,8 +49,11 @@ We have two options for storing the voxels:
 - A flat array: `[VoxelType; CHUNK_WIDTH * CHUNK_HEIGHT * CHUNK_WIDTH]`
 
 Both have their advantages and disadvantages.
-From what I could find, it seems that they _should_ have the same memory layout.
-A 3D array is easier to index, but the flat array is simpler to iterate over. (_Need to look more into this._)
+In Rust, they have exactly the same memory layout: an array of arrays is stored contiguously, without any padding between the inner arrays.
+So the choice is only about how the code reads.
+A 3D array is easier to index, since `voxels[z][y][x]` needs no formula.
+The flat array is simpler to iterate over and to copy as one block, but we have to compute the index ourselves.
+I went with the flat array, and hide the formula behind a function so the rest of the code never sees it.
 Pick whichever you prefer.
 
 To index into the flattened array from an x, y, and z coordinate, we use this formula:
@@ -68,17 +71,28 @@ Putting the loops in the opposite order leads to a lot of jumping around in memo
 
 > This results in so-called [_cache misses_](https://www.geeksforgeeks.org/computer-organization-architecture/types-of-cache-misses), and inhibits the use of [_vectorization_](https://en.wikipedia.org/wiki/Single_instruction,_multiple_data).
 
+Give `ChunkData` an `iter` function that walks over the voxels in this order and yields each voxel together with its coordinate.
+If you iterate over the flat array directly instead, you can turn an index back into a coordinate with `x = index % CHUNK_WIDTH`, `y = (index / CHUNK_WIDTH) % CHUNK_HEIGHT`, and `z = index / (CHUNK_WIDTH * CHUNK_HEIGHT)`.
+A new chunk starts out as all air: `[VoxelType::Air; _]` fills the whole array, which is why `VoxelType` derives `Copy`.
+
 To determine whether a face should be shown, we need to be able to check the neighbouring voxel in that face's direction.
 That is, to determine if we should show the top face of a voxel, we check whether the voxel above it is air.
 
 Add a function for this to `ChunkData`, like `get_neighbor_voxel`.
 It should receive the coordinates of the voxel, and the direction to check.
 As in the previous chapter, I like separate types for different concepts, so a voxel's position within a chunk gets its own `VoxelCoord` struct with `usize` fields `x`, `y` and `z`.
+Give it an `index` function with the formula from above, so it is the only place that knows how voxels are laid out.
+
+Separate types only help if the compiler can tell them apart, though, and `chunk.voxels[pos.index()]` would accept any `usize`.
+We can take it one step further: implement [`Index<VoxelCoord>`](https://doc.rust-lang.org/std/ops/trait.Index.html) and `IndexMut<VoxelCoord>` for `ChunkData`, so we can access voxels with `chunk[pos]`.
+I like to do this to ensure that I don't accidentally use the wrong type of index, which is a common source of bugs once we're combining chunk-local coordinates, chunk coordinates, world coordinates, floating-point positions, and so on.
+
 From these inputs, determine the coordinates of the neighbouring voxel; implementing `Add<Direction>` for `VoxelCoord` makes this a single `pos + direction`.
 For voxels on the edge of the chunk, the neighbour might not exist, so return an `Option<VoxelType>`.
 
 Careful with the low edges: the left neighbour of x = 0 is at x = -1, which a `usize` can't hold, so `x - 1` panics.
 Using `wrapping_sub(1)` instead turns it into a huge number, so a single `x < CHUNK_WIDTH` check catches both edges.
+This means `pos + direction` can produce a coordinate outside the chunk, so give `VoxelCoord` an `in_bounds` function and check it before indexing.
 
 ## Spawning the chunk
 
@@ -105,13 +119,17 @@ Otherwise, we have a solid voxel and might need to generate its faces, if any ar
 
 For each direction, get the neighbouring voxel.
 If there is no neighbouring voxel, or it is air, we need to render that face.
+I wrapped this check in an `is_face_visible` function, because the next chapter makes it more involved.
+`Option::is_none_or` expresses it in one call, together with an `is_transparent` method on `VoxelType` that is true for air.
 
 Most of the rendering is actually the same as it was in the previous chapter.
 There is only one difference: the single voxel was always at the origin, but now each face must be placed at its own voxel.
 Otherwise, we would put all voxels at $(0, 0, 0)$.
 This is what the `origin` argument of `add_quad` is for: pass it the voxel's coordinates instead of `Vec3::ZERO`.
+`add_quad` takes a `Vec3`, so give `VoxelCoord` a small `local_position` function that converts its fields to `f32`.
 
 The chunk is bigger than the single voxel, so move the player's spawn point back until the whole chunk is in view.
+I moved it to $(5, 6, 11)$, still looking at the same point.
 Run the game and inspect the chunk.
 If you move the camera inside the chunk, you should see that the interior is hollow.
 

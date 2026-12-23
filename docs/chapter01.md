@@ -6,6 +6,8 @@ Before we can start working with voxels, we need to set up our Bevy project.
 Bevy makes breaking API changes approximately every three months, so follow the [quick start](https://bevy.org/learn/quick-start) to get your project up and running with the latest version.
 Make sure your Cargo configuration is set up correctly; you don't want to spend hours waiting for compilation.
 In particular, besides the settings recommended by Bevy, you should enable dynamic linking.
+You do that by enabling the `dynamic_linking` feature of the `bevy` dependency in `Cargo.toml`, or by running with `cargo run --features bevy/dynamic_linking`.
+It only speeds up compiling during development; leave it off when you build a release for others, because the game then needs the Bevy library next to it.
 
 ## The gameplay loop
 
@@ -52,12 +54,20 @@ fn cube() -> impl Scene {
 
 A scene function is not a system by itself, so we can't add it to a schedule `add_systems(Startup, cube)` directly.
 Calling `.spawn()` on it, as in `add_systems(Startup, cube.spawn())`, turns it into a system that spawns the scene.
+A scene function can also take arguments, such as the position of the camera: `fn player(position: Vec3) -> impl Scene`.
+Then `player.spawn()` no longer works, because the function needs an argument.
+Instead, spawn it from a regular system with `commands.spawn_scene(player(position))`.
+
+The camera, and the input systems we write in the rest of this chapter, all belong to the player.
+I put them in their own `player` module, so the crate root stays short.
+The next chapter explains plugins, which is how I add such a module to the app.
 
 ### The camera
 
 The camera entity needs `Camera3d` and `Transform` components.
 Optionally, you can add a `Name` component for debugging.
 Use the default camera component, but move the transform slightly up, back, and to the right so it isn't inside the voxel.
+I use $(1.5, 2.0, 4.0)$; remember that the z-axis points towards the viewer, so "back" means a larger z (more on that below).
 If you're unsure how to construct these components, use your IDE's autocompletion or consult the documentation.
 To make the camera look at the voxel, we can use `Transform::looking_at`, so no rotational maths is required.
 Also disable MSAA by adding the `Msaa::Off` component, because it will cause artifacts once we sample a voxel atlas in later chapters.
@@ -73,6 +83,11 @@ To create a transform with a specific rotation, we can use `Transform::from_rota
 Rotations are represented as quaternions: four-dimensional vectors that can represent any rotation in 3D space.
 Quaternions are hard to understand, but fortunately we can construct one from just the x, y, and z angles using `Quat::from_euler`.
 It takes the order of the rotations (`EulerRot::XYZ`) first, followed by the three angles in radians.
+Any angle that makes the light shine down at a slant works; I use `6.0` and `-6.0` around x and y, and `0.0` around z.
+
+If lit surfaces show stripes or speckles of shadow, you're seeing _shadow acne_: the surface wrongly shadows itself.
+The `shadow_depth_bias` and `shadow_normal_bias` fields of `DirectionalLight` push the shadow test slightly away from the surface to fix this.
+I set them to `0.05` and `1.0` (the defaults are `0.02` and `1.8`), but tune them until your scene looks right.
 
 ### The voxel
 
@@ -87,6 +102,9 @@ We then add a `Cuboid` to the mesh asset store with `meshes.add`.
 Adding a `MeshMaterial3d` works the same way, but we add a `StandardMaterial` to the material asset store instead.
 The material itself is just a colour, created from RGB values with `Color::linear_rgb`.
 Like most entities, the voxel also needs a `Transform`.
+A `Cuboid` is centred on its transform's translation, so place it at $(0.5, 0.5, 0.5)$.
+That way the voxel spans from $0$ to $1$ on every axis, which is where our own voxel will end up in chapter 3.
+Point the camera at that same position.
 
 In BSN, we don't need the asset stores.
 Instead, we wrap the value in `asset_value`, as in `Mesh3d(asset_value(Cuboid::from_length(1.0)))`, and Bevy adds it to the store for us.
@@ -155,16 +173,24 @@ The camera looks forward, i.e. along the **negative** z-axis.
 This means our direction of rotation is inverted, so we negate the mouse motion's delta before applying it to the camera's rotation.
 
 Using the mouse delta directly rotates the camera much too quickly, so we need to scale it down by multiplying it by a constant, `MOUSE_SENSITIVITY`.
+The delta is measured in pixels, so the constant is small: I use `0.0025` radians per pixel.
 
 ### Vertical rotation
 
 Use the hand trick again to figure out which axis to rotate around when looking up and down.
+This time we use the mouse motion's vertical (y) delta.
+Screen coordinates grow downwards, so moving the mouse down gives a positive delta, while we want to look down.
+Once again, negate it, and scale it by the same `MOUSE_SENSITIVITY`.
 
 If you run the game now, you'll notice that looking up and down can cause the camera to roll.
 The problem is that we are rotating around the world's axes.
 For horizontal rotation, this is not a problem because the player is always upright.
 However, the player's horizontal orientation differs from the world's, so rotating around the world's horizontal axis can cause the camera to roll when looking up and down.
-We want to rotate relative to the camera's orientation: `rotate_local`.
+We want to rotate relative to the camera's orientation: `rotate_local_x` rotates around the camera's own x-axis, the one pointing out of its right side.
+Keep `rotate_y` for horizontal rotation, though.
+That one should stay around the world's y-axis, otherwise looking left and right after looking down tilts the camera sideways.
+
+> If you keep moving the mouse up, the camera rotates past straight up and ends up upside down. I haven't bothered to prevent this, but if you want to, read the camera's yaw and pitch with `transform.rotation.to_euler(EulerRot::YXZ)`, clamp the pitch to just under $\pm\frac{\pi}{2}$, and rebuild the rotation with `Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)`.
 
 ## Moving around
 
@@ -172,7 +198,7 @@ For the movement system, we again need the camera's transform.
 This time, we need keyboard input rather than mouse input.
 
 We check whether a key is pressed with `ButtonInput::pressed(KeyCode)`.
-Because multiple keys can be pressed at the same time, we need to check all movement keys (W, A, S, D, Space, Shift) separately.
+Because multiple keys can be pressed at the same time, we need to check all movement keys (W, A, S, D, Space, and left Shift: `KeyCode::ShiftLeft`) separately.
 The easiest way is to define `mut movement: Vec3` and add a direction for every key that is pressed.
 (It's possible to do this without any if-statements. Can you figure out how?)
 
@@ -250,10 +276,15 @@ Luckily, we don't need to do any of this maths ourselves.
 We use `Transform::forward` to get the camera's forward-facing vector in world space.
 So instead of moving along `Vec3::X` and `Vec3::Z`, we move along `Transform::right` and `Transform::forward`.
 The forward vector already points along the negative z-axis, so pressing W now adds the forward vector rather than subtracting it.
+Both return a `Dir3`, a vector that is guaranteed to have length 1; multiplying it by an `f32` gives a regular `Vec3`.
 
 The player is always upright, so moving up and down should not depend on the rotation of the camera.
 (If we are looking straight down, pressing space should still move us up, not forward.)
-We leave the vertical movement unchanged.
+We leave the vertical movement unchanged, along `Vec3::Y`.
+
+This changes where we normalize.
+When the camera looks up or down, its forward vector is no longer perpendicular to `Vec3::Y`, so the sum of the two can be shorter or longer than 1 even if the input itself was normalized.
+So first combine the input with the camera's vectors into a world-space direction, then normalize that direction, and only then multiply it by the speed and the frame time.
 
 ## Run conditions
 

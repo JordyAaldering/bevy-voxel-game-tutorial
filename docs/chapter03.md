@@ -4,14 +4,15 @@
 
 I hope you're warmed up, because this is where the real work starts.
 In this chapter we are going to manually generate the mesh for a voxel, rather than using Bevy's built-in `Cuboid` primitive.
-In a real voxel game, we don't want to create a separate cuboid for every voxel.
-Instead, we want to combine the visible faces of many voxels into a single mesh for each chunk.
+This chapter only builds a single voxel, but it is the foundation for the next one, where we combine the visible faces of many voxels into a single mesh for each _chunk_: a fixed-size block of the world.
 
-When our game has hundreds, or even thousand of voxels, we don't want to spawn a cuboid for every single voxel.
-First, this would mean that we generate a lot of faces for voxels that we can't even see.
-Second, graphics cards are not optimized for rendering on many small meshes, scattered throughout memory.
-They are much better at operating on large, contiguous blocks of data, which is why we want to combine many voxels into a single mesh.
-This groups the different data of each voxel by type ([AoS2SoA](https://en.wikipedia.org/wiki/AoS_and_SoA)), and puts them next to each other in memory ([batching](https://en.wikipedia.org/wiki/Batch_processing)), which is much more efficient for the GPU to process.
+When our game has thousands, or even millions of voxels, we don't want to spawn a cuboid for every single voxel.
+First, this would mean that we generate a lot of faces for voxels that we can't even see, such as the faces between two neighbouring voxels.
+Second, graphics cards are not optimized for rendering many small meshes, scattered throughout memory.
+Every mesh is a separate _draw call_, and each draw call has a fixed overhead.
+Graphics cards are much better at operating on large, contiguous blocks of data, which is why we want to combine many voxels into a single mesh.
+Within a mesh, the data of all vertices is grouped by type: all positions together, all normals together, and so on ([AoS to SoA](https://en.wikipedia.org/wiki/AoS_and_SoA)).
+Putting the data of many voxels next to each other in memory ([batching](https://en.wikipedia.org/wiki/Batch_processing)) is much more efficient for the GPU to process.
 
 ## Visualizing meshes
 
@@ -69,7 +70,7 @@ Instead, we should create the square from the indices `[0, 1, 2, 2, 1, 3]`.
 To create a cube, we need to combine six square faces.
 Just like how we reused two vertices for making a face, you might think we can also reuse each vertex across its three adjacent faces.
 However, a vertex contains more data than just its position.
-Another attribute that is relevant now are _normals_.
+Another attribute that is relevant now is the _normal_.
 
 The normal of a vertex is a vector that points perpendicular to the surface of the mesh at that vertex.
 It describes which way the surface is facing, which is used for lighting calculations to determine how light interacts with the surface.
@@ -190,8 +191,11 @@ enum Direction {
 }
 ```
 
+Derive `Clone` and `Copy` on it, so we can pass a direction around by value.
+More coordinate types will join it in the next chapters, so I put it in a `coords` module.
+
 Then, a `build_mesh` function, whose result goes in place of the `Cuboid`, creates an empty `MeshData`, adds a quad for each direction, and returns the result of `build`.
-Rust can't loop over the variants of an enum, so give `Direction` a constant `ALL` array with the six directions.
+Rust can't loop over the variants of an enum, so give `Direction` a constant `ALL` array with the six directions: `pub const ALL: [Self; 6] = [...]`.
 Assuming we have four functions for generating the vertices, indices, normals, and UV coordinates of a quad (`quad_vertices`, `quad_indices`, `quad_normals` and `quad_uvs`, each returning a fixed-size array; they take the arguments they need, which we'll get to below), `add_quad` extends the corresponding vectors with their output using `extend` (e.g. `self.vertices.extend(quad_vertices(direction, origin))`).
 Now it comes down to implementing those four functions.
 
@@ -221,7 +225,8 @@ But wait!
 What if this is the second face we are adding to the mesh?
 Then, `0, 1, 2, 3` correspond to the indices of the vertices that were added by the previous face.
 Thus, we need to offset the indices by the number of vertices that were already present in the mesh before we started with the current face.
-Compute this in `add_quad` (it's the length of the vertex list), and pass it into `quad_indices` as an argument.
+Compute this in `add_quad` (it's the length of the vertex list, as a `u32`), and pass it into `quad_indices` as an argument.
+Make sure you read it before adding the new face's vertices, or every index is off by four.
 
 ### Vertices
 
@@ -255,6 +260,7 @@ From that point of view, the order of the vertices should be:
 ![The right face of the cube seen from outside: v0 front bottom, v1 back bottom, v2 front top, v3 back top.](img/chapter03-cube-right-face.svg)
 
 From here, you should be able to match $v_0$ through $v_3$ to the corresponding coordinates you found in the cube, putting them in place of the `todo`s.
+Sums of the unit vectors read well here: the corner $(1, 0, 1)$ is `Vec3::X + Vec3::Z`.
 Repeat this process for the five other faces.
 Finally, add `origin` to each of the vertices, so a face can be placed at any voxel.
 For the side faces, "bottom" is clear, but for the top and bottom faces it depends on how you hold your head.
@@ -266,7 +272,7 @@ This decides which way textures face on those faces later on, so pick one and st
 Normals are the easiest, because they are the same for all four vertices of a face.
 (Remember that this is what gives the cube its sharp edges.)
 The normal for each face is simply the direction of the face.
-For example, for `Direction::Right`, the normal is `Vec3::X` ($(1, 0, 0)$).
+For example, for `Direction::Right`, the normal is `Vec3::X` ($(1, 0, 0)$), and for `Direction::Left` it is `Vec3::NEG_X`.
 Determine the normal for the given direction, and then return an array `[Vec3; 4]` with that normal repeated four times.
 
 ### UV coordinates
