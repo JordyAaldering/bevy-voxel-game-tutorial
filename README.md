@@ -50,7 +50,7 @@ AI-generated text can serve as a placeholder, but the final tutorial text is alw
 
 ## Chapters
 
-All chapters are still a work in progress, but the first few are in a readable state.
+The first five chapters are in a readable state, and the rest are still a work in progress.
 
 1.  [Setting the scene](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter01.html)
 2.  [Inspecting the world](https://jordyaaldering.github.io/bevy-voxel-game-tutorial/chapter02.html)
