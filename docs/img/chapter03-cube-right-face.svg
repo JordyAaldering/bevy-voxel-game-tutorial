@@ -96,11 +96,11 @@
 <path fill="none" stroke-width="0.79701" stroke-linecap="round" stroke-linejoin="round" stroke="rgb(16.471863%, 61.567688%, 56.077576%)" stroke-opacity="1" stroke-miterlimit="10" d="M 138.474252 25.514121 L 76.523085 25.514121 " transform="matrix(0.993411, 0, 0, -0.993411, 86.074879, 97.38507)"/>
 <path fill-rule="nonzero" fill="rgb(16.471863%, 61.567688%, 56.077576%)" fill-opacity="1" stroke-width="0.79701" stroke-linecap="round" stroke-linejoin="miter" stroke="rgb(16.471863%, 61.567688%, 56.077576%)" stroke-opacity="1" stroke-miterlimit="10" d="M 5.837587 -0.0019408 L 1.288079 1.720345 L 2.794096 -0.0019408 L 1.288079 -1.720294 Z M 5.837587 -0.0019408 " transform="matrix(-0.993411, 0, 0, 0.993411, 164.670216, 72.040991)"/>
 <g fill="rgb(16.471863%, 61.567688%, 56.077576%)" fill-opacity="1">
-<use xlink:href="#glyph-3-0" x="182.311566" y="68.372503"/>
-<use xlink:href="#glyph-3-1" x="186.542503" y="68.372503"/>
-<use xlink:href="#glyph-3-2" x="188.421039" y="68.372503"/>
+<use xlink:href="#glyph-3-0" x="182.311566" y="68.414226"/>
+<use xlink:href="#glyph-3-1" x="186.542503" y="68.414226"/>
+<use xlink:href="#glyph-3-2" x="188.421039" y="68.414226"/>
 </g>
 <g fill="rgb(16.471863%, 61.567688%, 56.077576%)" fill-opacity="1">
-<use xlink:href="#glyph-3-3" x="192.956604" y="68.372503"/>
+<use xlink:href="#glyph-3-3" x="192.956604" y="68.414226"/>
 </g>
 </svg>

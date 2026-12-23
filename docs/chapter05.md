@@ -60,17 +60,7 @@ If the neighbouring chunk exists, we need to determine the coordinate of the nei
 This depends on the direction of the face.
 If we are comparing against a chunk on the left or right (x-axis), the neighbouring voxel's y and z coordinates remain the same, but the x coordinate is either 0 or `CHUNK_WIDTH - 1`.
 
-```text
-        0
-        v
-+——————+——————+——————+
-|     X|-     |      |
-|      |      |      |
-|      |     -|X     |
-+——————+——————+——————+
-             ^
-             CHUNK_WIDTH - 1
-```
+![Three chunks side by side. Looking right from the last voxel of a chunk, the neighbour is at x = 0 of the next chunk; looking left from the first voxel, it is at x = CHUNK_WIDTH - 1 of the previous chunk.](img/chapter05-neighbour-voxel.svg)
 
 Similarly, if we are comparing against a chunk in front or behind, in which case the z coordinate needs to be adjusted.
 

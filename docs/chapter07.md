@@ -43,15 +43,7 @@ Remove the camera component from the player entity, and add the new `Player` com
 Also remove the `looking_at`, since the parent entity no longer controls the camera's vertical rotation.
 (If we were to do that, it would be like you were bending your entire body to look up or down, rather than just your neck.)
 
-```text
-  C     C
-  |      \
-  |       \
-  O        O
-
-O = origin
-C = camera
-```
+![Two players with their origin at the feet. Left: only the camera at eye height rotates to look up. Right: the whole player tilts around its feet.](img/chapter07-camera-child.svg)
 
 The child instead gets the camera component, alongside the `PlayerCamera` marker and a transform.
 Put the transform at the chosen eye height.
