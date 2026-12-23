@@ -4,7 +4,7 @@
 #   book.sh serve      build, serve on http://localhost:3000, and rebuild when docs/ changes (refresh by hand)
 # Assembles target/book/src from docs/chapter*.md and docs/img/, turns README.md into the
 # introduction (without its chapter list, which is the sidebar now), and generates SUMMARY.md
-# from each chapter's first "# " heading, the same way the wiki workflow names its pages.
+# from each chapter's first "# " heading.
 # Needs `mdbook` and `mdbook-katex` (cargo install mdbook mdbook-katex).
 # Figures are pre-rendered SVGs in docs/img; after editing docs/figures/*.tex run scripts/figures.sh.
 set -euo pipefail

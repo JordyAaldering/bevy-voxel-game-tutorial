@@ -4,7 +4,7 @@
 #   figures.sh --force         every figure
 #   figures.sh NAME...         these figures (basename without .tex, e.g. chapter03-face-order)
 # Files without a \documentclass line (style.tex, cube.tex, ...) are shared includes, not figures.
-# The SVGs are committed, so the wiki and the book need no TeX at build time.
+# The SVGs are committed, so the book needs no TeX at build time.
 # Needs pdflatex (with TikZ and standalone) and pdftocairo (poppler-utils).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

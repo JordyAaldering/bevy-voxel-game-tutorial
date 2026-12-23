@@ -9,7 +9,7 @@ rules apply even where the hook can't see.
 ## The project
 
 A Bevy 0.20 voxel-game **tutorial**. Each chapter teaches one subject; `docs/chapterNN.md` is the published text
-(pushed to the GitHub wiki), and it explains ideas without showing full code.
+(published as an mdBook website on GitHub Pages, `notes/design/book.md`), and it explains ideas without showing full code.
 
 - `src/chapterNN.rs` is the crate root of chapter NN; the active one is the `main` bin path in `Cargo.toml`.
 - Shared modules are gated with `sinceNN` / `untilNN` / `onlyNN` cfg flags from `build.rs`. Every past chapter must
