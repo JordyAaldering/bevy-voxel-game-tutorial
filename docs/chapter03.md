@@ -46,23 +46,11 @@ To make a triangle, we need three vertices and three indices.
 The triangle is then formed by connecting the three vertices in the order specified by the indices.
 Say, we have the following vertices: $v_0 = (0, 0)$, $v_1 = (1, 0)$, and $v_2 = (0, 1)$.
 
-```text
-| v2
-|
-|
-| v0   v1
-+—————————
-```
+![Three vertices: v0 at (0, 0), v1 at (1, 0), and v2 at (0, 1).](img/chapter03-triangle-vertices.svg)
 
 If the indices are `[0, 2, 1]`, then the triangle is formed by connecting $v_0$ to $v_2$, $v_2$ to $v_1$, and $v_1$ back to $v_0$.
 
-```text
-| v2            | v2            | v2
-|  |            |  | \          |  | \
-|  |            |  |  \         |  |  \
-| v0   v1       | v0   v1       | v0———v1
-+—————————      +—————————      +—————————
-```
+![The indices [0, 2, 1] connect v0 to v2, v2 to v1, and v1 back to v0, in clockwise order.](img/chapter03-triangle-winding.svg)
 
 A square has four corners, but because we can only make triangles, we need to split it into two triangles, resulting in $2 \times 3 = 6$ indices.
 However, these two triangles share two vertices, meaning we only need four vertices.
@@ -120,15 +108,7 @@ A pixel a third of the way between vertices $v_0$ and $v_1$ would thus use a wei
 In the above gradient, that would be a yellow-ish colour.
 We repeat this process for every pixel in the triangle, until the whole surface is coloured.
 
-```text
-  (0, 0) +———————————————+ (1, 0)
-         | Stone | Dirt  |
-         |       |       |
-(0, 0.5) |———————+———————| (1, 0.5)
-         | Wood  | Log   |
-         |       |       |
-  (0, 1) +———————————————+ (1, 1)
-```
+![UV coordinates of a 2x2 spritesheet with stone, dirt, wood, and log textures; v grows downwards.](img/chapter03-uv-atlas.svg)
 
 > You might have noticed that the [y-axis points downwards](https://bevy-cheatbook.github.io/pitfalls/uv-coordinates.html) in the image. This is inconsistent with Bevy's coordinate system, where the y-axis points up. It is, however, consistent with how most image file formats store pixel data, and with how most graphics APIs work:
 
@@ -218,23 +198,13 @@ Looking from outside the face, I have chosen to add the vertices in the followin
 It doesn't matter which order you choose, as long as you are consistent across all faces.
 Otherwise, you'll get a very weird-looking voxel.
 
-```text
-2————3
-|    |
-|    |
-0————1
-```
+![The four vertices of a face: 0 bottom left, 1 bottom right, 2 top left, 3 top right.](img/chapter03-face-order.svg)
 
 For constructing the two triangles we again have multiple options.
 We could 'cut' the square from top left to bottom right, or from bottom left to top right.
 I've chosen the latter:
 
-```text
-2————3
-| \  |
-|  \ |
-0————1
-```
+![The face split along the edge from 2 to 1 into two counter-clockwise triangles.](img/chapter03-face-triangles.svg)
 
 So we now have two triangles, consisting of the vertices `0, 1, 2` and `1, 2, 3`.
 But, remember that the order of the vertices matters: we need to make sure that vertices are added in a counter-clockwise order.
@@ -271,38 +241,12 @@ In the example below I've only filled in the origin.
 Note that it sits in the back, because the z-axis increases towards the front.
 Fill in all remaining $x$, $y$, and $z$ coordinates with either $0$ or $1$.
 
-```text
-    (x,y,z)———————————————————(x,y,z)
-         /|                  /|
-        / |                 / |
-       /  |                /  |
-(x,y,z)—————————————(x,y,z)   |
-      |   |               |   |
-      |   |               |   |
-      |   |               |   |
-      |  (0,0,0)——————————|——(x,y,z)
-      | /                 | /
-      |/                  |/
-(x,y,z)———————————————————(x,y,z)
-```
+![A unit cube with the origin (0, 0, 0) at the back bottom left; the other corners are left for you to fill in.](img/chapter03-cube-exercise.svg)
 
 Then, visualize this cube as if you are looking at it from the right side.
 From that point of view, the order of the vertices should be:
 
-```text
-          +———————————————————v3
-         /|                  /|
-        / |                 / |
-       /  |                /  |
-      +———————————————————v2  |
-      |   |               |   |
-      |   |               |   |
-      |   |               |   |
-      |  /————————————————|——v1
-      | /                 | /
-      |/                  |/
-      +———————————————————v0
-```
+![The right face of the cube seen from outside: v0 front bottom, v1 back bottom, v2 front top, v3 back top.](img/chapter03-cube-right-face.svg)
 
 From here, you should be able to match $v_0$ through $v_3$ to the corresponding coordinates you found in the cube, putting them in place of the `todo`s.
 Repeat this process for the five other faces.

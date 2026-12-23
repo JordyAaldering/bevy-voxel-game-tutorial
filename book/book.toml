@@ -1,0 +1,26 @@
+# mdBook config for the tutorial. Don't run mdbook on this directory directly:
+# scripts/book.sh assembles the sources (docs/ + README intro + generated SUMMARY.md)
+# into target/book/ and builds from there.
+
+[book]
+title = "Building a Voxel Game with Rust and Bevy"
+authors = ["Jordy Aaldering"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+# Renders $inline$ and $$display$$ math to HTML at build time, so readers need no JavaScript for it.
+[preprocessor.katex]
+after = ["links"]
+
+[output.html]
+git-repository-url = "https://github.com/JordyAaldering/bevy-voxel-game-tutorial"
+edit-url-template = "https://github.com/JordyAaldering/bevy-voxel-game-tutorial/edit/main/docs/{path}"
+# GitHub Pages serves a project site under /<repo>/; needed for the 404 page's links.
+site-url = "/bevy-voxel-game-tutorial/"
+additional-css = ["custom.css"]
+
+[output.html.search]
+enable = true

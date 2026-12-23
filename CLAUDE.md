@@ -33,6 +33,8 @@ A Bevy 0.20 voxel-game **tutorial**. Each chapter teaches one subject; `docs/cha
 | A term | `grep -i TERM notes/glossary.md` |
 | Do chapters compile? | `scripts/check-chapters.sh [N... \| --all] [--test]` |
 | Run chapter N (own save dir `savedata/chapterNN`) | `scripts/run-chapter.sh N [--editor] [--seconds S] [--fresh]` |
+| Render TikZ figures `docs/figures/*.tex` → `docs/img/*.svg` | `scripts/figures.sh [--force] [NAME...]` |
+| Build / preview the book website | `scripts/book.sh [serve]` (see `notes/design/book.md`) |
 
 Read only the line ranges you need after `outline.sh`. Prefer a longer-running check over reading more code.
 

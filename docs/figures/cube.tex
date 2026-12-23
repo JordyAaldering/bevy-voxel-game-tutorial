@@ -1,0 +1,19 @@
+% Shared cube geometry for the chapter 3 cube figures.
+% Oblique projection: x right, y up, z towards the viewer (down-left on screen).
+\tikzset{x={(2.6cm,0)}, y={(0,2.6cm)}, z={(-1.15cm,-0.8cm)}}
+\coordinate (000) at (0,0,0); \coordinate (100) at (1,0,0);
+\coordinate (010) at (0,1,0); \coordinate (110) at (1,1,0);
+\coordinate (001) at (0,0,1); \coordinate (101) at (1,0,1);
+\coordinate (011) at (0,1,1); \coordinate (111) at (1,1,1);
+\newcommand{\cubeedges}{%
+  \draw[hidden] (000) -- (100) (000) -- (010) (000) -- (001);
+  \draw (001) -- (101) -- (111) -- (011) -- cycle;
+  \draw (100) -- (110) -- (010) (101) -- (100) (111) -- (110) (011) -- (010);
+}
+\newcommand{\cubeaxes}{%
+  \begin{scope}[shift={(-0.75,-0.1,0)}, scale=0.3]
+    \draw[axis] (0,0,0) -- (1,0,0) node[right, font=\small] {$x$};
+    \draw[axis] (0,0,0) -- (0,1,0) node[above, font=\small] {$y$};
+    \draw[axis] (0,0,0) -- (0,0,1) node[below left, font=\small] {$z$};
+  \end{scope}
+}

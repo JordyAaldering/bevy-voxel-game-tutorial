@@ -1,0 +1,22 @@
+% Indices [0, 2, 1] connect the vertices one edge at a time (clockwise).
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[scale=2]
+  \foreach \step [count=\i from 0] in {1,2,3} {
+    \begin{scope}[xshift=\i*1.9cm]
+      \node[vertex, label={below left:$v_0$}] (a) at (0,0) {};
+      \node[vertex, label={below right:$v_1$}] (b) at (1,0) {};
+      \node[vertex, label={left:$v_2$}] (c) at (0,1) {};
+      \ifnum\step>0 \draw[directed, accent] (a) -- (c); \fi
+      \ifnum\step>1 \draw[directed, accent] (c) -- (b); \fi
+      \ifnum\step>2 \draw[directed, accent] (b) -- (a);
+        \begin{scope}[on background layer]
+          \fill[fill1, opacity=0.35] (0,0) -- (0,1) -- (1,0) -- cycle;
+        \end{scope}
+      \fi
+      \node[font=\small, faint] at (0.5,-0.45) {step \step};
+    \end{scope}
+  }
+\end{tikzpicture}
+\end{document}

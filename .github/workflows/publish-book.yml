@@ -1,0 +1,48 @@
+name: Publish book
+
+# Builds the mdBook website (scripts/book.sh) and deploys it to GitHub Pages.
+# Requires Settings > Pages > Source = "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-book.yml'
+      - 'README.md'
+      - 'book/**'
+      - 'docs/**'
+      - 'scripts/book.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-book
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install mdBook
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.5.4,mdbook-katex@0.10.0
+      - name: Build book
+        run: scripts/book.sh
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: target/book/book
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

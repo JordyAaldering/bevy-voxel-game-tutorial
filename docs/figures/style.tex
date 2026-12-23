@@ -1,0 +1,25 @@
+% Shared preamble for all figures: \input{style} right after \documentclass.
+% Figures get a white rounded background so they stay readable on dark themes.
+\usepackage{tikz}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{arrows.meta, backgrounds, calc, decorations.markings}
+\definecolor{edge}{HTML}{2B2D42}
+\definecolor{accent}{HTML}{E76F51}
+\definecolor{accent2}{HTML}{2A9D8F}
+\definecolor{faint}{HTML}{8D99AE}
+\definecolor{fill1}{HTML}{F4A261}
+\definecolor{fill2}{HTML}{A8DADC}
+\tikzset{
+  every picture/.style={
+    line join=round, line cap=round, thick, edge,
+    show background rectangle,
+    background rectangle/.style={fill=white, rounded corners=6pt},
+    inner frame sep=10pt,
+  },
+  vertex/.style={circle, fill=edge, inner sep=1.6pt},
+  axis/.style={-{Stealth[length=6pt]}, faint, semithick},
+  directed/.style={postaction={decorate}, decoration={markings,
+    mark=at position 0.55 with {\arrow{Stealth[length=7pt]}}}},
+  hidden/.style={dashed, faint},
+}

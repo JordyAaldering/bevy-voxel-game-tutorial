@@ -1,0 +1,13 @@
+% Exercise: label every corner of the unit cube; only the origin is given.
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}
+  \input{cube}
+  \cubeedges
+  \cubeaxes
+  \node[vertex, fill=accent, label={[accent]above right:$(0,0,0)$}] at (000) {};
+  \foreach \c/\pos in {100/right, 010/above, 110/above, 001/below left, 101/below right, 011/left, 111/above left}
+    \node[vertex, label={\pos:$(x,y,z)$}] at (\c) {};
+\end{tikzpicture}
+\end{document}

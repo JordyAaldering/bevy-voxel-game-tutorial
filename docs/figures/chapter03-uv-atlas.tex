@@ -1,0 +1,21 @@
+% UV coordinates of a 2x2 spritesheet; v grows downwards.
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[scale=3, y=-1cm]
+  \fill[fill2!60] (0,0) rectangle (0.5,0.5);
+  \fill[fill1!50] (0.5,0) rectangle (1,0.5);
+  \fill[fill1!25] (0,0.5) rectangle (0.5,1);
+  \fill[fill2!30] (0.5,0.5) rectangle (1,1);
+  \draw (0,0) rectangle (1,1);
+  \draw (0.5,0) -- (0.5,1) (0,0.5) -- (1,0.5);
+  \node at (0.25,0.25) {Stone};
+  \node at (0.75,0.25) {Dirt};
+  \node at (0.25,0.75) {Wood};
+  \node at (0.75,0.75) {Log};
+  \foreach \u/\v/\pos in {0/0/left, 1/0/right, 0/0.5/left, 1/0.5/right, 0/1/left, 1/1/right}
+    \node[font=\small, \pos] at (\u,\v) {$(\u, \v)$};
+  \draw[axis] (-0.05,-0.18) -- (0.35,-0.18) node[right, font=\small] {$u$};
+  \draw[axis] (1.5,-0.05) -- (1.5,0.35) node[below, font=\small] {$v$};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,15 @@
+% Three vertices of a triangle in 2D, before any indices connect them.
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[scale=2.4]
+  \draw[axis] (-0.1,0) -- (1.45,0) node[right] {$x$};
+  \draw[axis] (0,-0.1) -- (0,1.45) node[above] {$y$};
+  \node[vertex, label={below left:$v_0$}] at (0,0) {};
+  \node[vertex, label={below:$v_1$}] at (1,0) {};
+  \node[vertex, label={left:$v_2$}] at (0,1) {};
+  \node[faint, font=\small, right=3pt] at (0,1) {$(0,1)$};
+  \node[faint, font=\small, above right] at (1,0) {$(1,0)$};
+  \node[faint, font=\small, above right] at (0,0) {$(0,0)$};
+\end{tikzpicture}
+\end{document}

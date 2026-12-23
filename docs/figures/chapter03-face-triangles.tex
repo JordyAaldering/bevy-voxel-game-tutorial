@@ -1,0 +1,15 @@
+% The face split into triangles (0, 1, 2) and (2, 1, 3), both counter-clockwise.
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}[scale=2.4]
+  \fill[fill1!45] (0,0) -- (1,0) -- (0,1) -- cycle;
+  \fill[fill2!60] (1,0) -- (1,1) -- (0,1) -- cycle;
+  \draw (0,0) rectangle (1,1);
+  \draw (0,1) -- (1,0);
+  \draw[accent, -{Stealth[length=6pt]}] (0.34,0.20) arc[start angle=-90, end angle=200, radius=0.11];
+  \draw[accent2, -{Stealth[length=6pt]}] (0.66,0.57) arc[start angle=-90, end angle=200, radius=0.11];
+  \foreach \n/\x/\y/\pos in {0/0/0/below left, 1/1/0/below right, 2/0/1/above left, 3/1/1/above right}
+    \node[vertex, label={\pos:$\n$}] at (\x,\y) {};
+\end{tikzpicture}
+\end{document}

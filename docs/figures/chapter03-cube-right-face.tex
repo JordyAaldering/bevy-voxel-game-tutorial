@@ -1,0 +1,14 @@
+% The right face of the cube with its vertices v0..v3, as seen from outside (+x).
+\documentclass[tikz]{standalone}
+\input{style}
+\begin{document}
+\begin{tikzpicture}
+  \input{cube}
+  \fill[fill1!55] (101) -- (100) -- (110) -- (111) -- cycle;
+  \cubeedges
+  \cubeaxes
+  \foreach \c/\n/\pos in {101/0/below right, 100/1/right, 111/2/above left, 110/3/above right}
+    \node[vertex, fill=accent, label={[accent]\pos:$v_\n$}] at (\c) {};
+  \draw[-{Stealth[length=7pt]}, accent2] ($(1,0.5,0.5)+(1.1,0,0)$) -- node[above, font=\small] {view} ($(1,0.5,0.5)+(0.2,0,0)$);
+\end{tikzpicture}
+\end{document}
