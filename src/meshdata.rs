@@ -1,19 +1,37 @@
 use crate::*;
 
-use std::marker::PhantomData;
-
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
 
-#[cfg_attr(until06, derive(Default))]
-pub struct MeshData<'a> {
-    #[cfg(since07)]
-    atlas: &'a TextureAtlasLayout,
-    indices: Vec<u32>,
+/// The vertex data of one mesh, built up quad by quad and turned into a Bevy [`Mesh`] with
+/// [`MeshData::build`].
+///
+/// Each quad adds four vertices (with their normals and UVs) and six indices. Chapter 7 replaces this
+/// struct with a version that borrows the texture atlas, so that `add_quad` can look up a texture's UVs.
+/// Keep the shared methods in sync with the `since07` version.
+#[cfg(until06)]
+#[derive(Default)]
+pub struct MeshData {
     vertices: Vec<Vec3>,
+    indices: Vec<u32>,
+    normals: Vec<Vec3>,
+    uvs: Vec<Vec2>,
+}
+
+/// The vertex data of one mesh, built up quad by quad and turned into a Bevy [`Mesh`] with
+/// [`MeshData::build`].
+///
+/// It borrows the [`TextureAtlasLayout`] so that `add_quad` can turn a texture index into the UVs of
+/// that tile; the borrow is why the struct has a lifetime. Keep the shared methods in sync with the
+/// `until06` version.
+#[cfg(since07)]
+pub struct MeshData<'a> {
+    atlas: &'a TextureAtlasLayout,
+    vertices: Vec<Vec3>,
+    indices: Vec<u32>,
     normals: Vec<Vec3>,
     uvs: Vec<Vec2>,
     /// `(block, sky)` light per vertex
@@ -21,11 +39,47 @@ pub struct MeshData<'a> {
     lights: Vec<Vec2>,
     #[cfg(since23)]
     light: Vec2,
-    _marker: PhantomData<&'a ()>,
 }
 
+#[cfg(until06)]
+impl MeshData {
+    /// Consumes the data and turns it into a triangle-list [`Mesh`].
+    ///
+    /// The vecs are moved into the mesh attributes, so nothing is copied. An empty `MeshData` gives an
+    /// empty mesh. Keep in sync with the `since07` version.
+    pub fn build(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.vertices)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
+            .with_inserted_indices(Indices::U32(self.indices))
+    }
+
+    /// Appends the face of the unit voxel at `origin` that faces `direction`: 4 vertices (with
+    /// normals and UVs that cover the whole texture) and 6 indices.
+    #[cfg(until05)]
+    pub fn add_quad(&mut self, direction: Direction, origin: Vec3) {
+        let start = self.vertices.len() as u32;
+        self.indices.extend(quad_indices(start));
+        self.vertices.extend(quad_vertices(direction, origin));
+        self.normals.extend(quad_normals(direction));
+        self.uvs.extend(quad_uvs());
+    }
+
+    /// Appends the face of the unit voxel at `origin` that faces `direction`, like the chapter 3
+    /// version, but with the given texture-atlas `uvs` (one per vertex).
+    #[cfg(only06)]
+    pub fn add_quad(&mut self, direction: Direction, origin: Vec3, uvs: [Vec2; 4]) {
+        let start = self.vertices.len() as u32;
+        self.indices.extend(quad_indices(start));
+        self.vertices.extend(quad_vertices(direction, origin));
+        self.normals.extend(quad_normals(direction));
+        self.uvs.extend(uvs);
+    }
+}
+
+#[cfg(since07)]
 impl<'a> MeshData<'a> {
-    #[cfg(since07)]
     pub fn new(atlas: &'a TextureAtlasLayout) -> Self {
         Self {
             atlas,
@@ -37,7 +91,6 @@ impl<'a> MeshData<'a> {
             lights: Vec::new(),
             #[cfg(since23)]
             light: Vec2::ZERO,
-            _marker: PhantomData,
         }
     }
 
@@ -47,39 +100,24 @@ impl<'a> MeshData<'a> {
         self.light = light;
     }
 
-    pub fn build(&mut self) -> Mesh {
+    /// Consumes the data and turns it into a triangle-list [`Mesh`].
+    ///
+    /// The vecs are moved into the mesh attributes, so nothing is copied. An empty `MeshData` gives an
+    /// empty mesh. Keep in sync with the `until06` version.
+    pub fn build(self) -> Mesh {
         let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, std::mem::take(&mut self.vertices))
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, std::mem::take(&mut self.normals))
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, std::mem::take(&mut self.uvs))
-            .with_inserted_indices(Indices::U32(std::mem::take(&mut self.indices)));
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.vertices)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
+            .with_inserted_indices(Indices::U32(self.indices));
 
-        // Read by the chunk material; this is the otherwise unused second UV set
         #[cfg(since23)]
-        let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, std::mem::take(&mut self.lights));
+        // Read by the chunk material; this is the otherwise unused second UV set
+        let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.lights);
 
         mesh
     }
 
-    #[cfg(until05)]
-    pub fn add_quad(&mut self, direction: Direction, origin: Vec3) {
-        let start = self.vertices.len() as u32;
-        self.indices.extend(quad_indices(start));
-        self.vertices.extend(quad_vertices(direction, origin));
-        self.normals.extend(quad_normals(direction));
-        self.uvs.extend(quad_uvs());
-    }
-
-    #[cfg(only06)]
-    pub fn add_quad(&mut self, direction: Direction, origin: Vec3, uvs: [Vec2; 4]) {
-        let start = self.vertices.len() as u32;
-        self.indices.extend(quad_indices(start));
-        self.vertices.extend(quad_vertices(direction, origin));
-        self.normals.extend(quad_normals(direction));
-        self.uvs.extend(uvs);
-    }
-
-    #[cfg(since07)]
     pub fn add_quad(&mut self, direction: Direction, origin: Vec3, texture: usize) {
         let start = self.vertices.len() as u32;
         self.indices.extend(quad_indices(start));
@@ -222,7 +260,7 @@ fn quad_normals(direction: Direction) -> [Vec3; 4] {
 /// The UV coordinates of the corners of a quad.
 ///
 /// Note that the y-axis is flipped in UV coordinates;
-/// the bottom left voxel has $y = 1$ in UV coordinates.
+/// the bottom left vertex has $y = 1$ in UV coordinates.
 #[cfg(until05)]
 fn quad_uvs() -> [Vec2; 4] {
     [

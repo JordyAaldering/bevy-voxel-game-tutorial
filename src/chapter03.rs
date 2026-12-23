@@ -1,5 +1,5 @@
-mod debug_gizmos;
 mod coords;
+mod debug_gizmos;
 mod meshdata;
 mod player;
 mod scene;
@@ -7,8 +7,8 @@ mod screenshot;
 mod settings;
 
 use crate::{
-    debug_gizmos::*,
     coords::*,
+    debug_gizmos::*,
     meshdata::*,
     player::*,
     scene::*,
@@ -22,11 +22,8 @@ use bevy::{
 };
 use bevy_inspector_egui::{
     bevy_egui::prelude::*,
-    quick::WorldInspectorPlugin,
+    quick::{ResourceInspectorPlugin, WorldInspectorPlugin},
 };
-
-pub const CHUNK_WIDTH: usize = 3;
-pub const CHUNK_HEIGHT: usize = 4;
 
 fn main() -> AppExit {
     App::new()
@@ -36,6 +33,7 @@ fn main() -> AppExit {
             WorldInspectorPlugin::default(),
             ScreenshotPlugin::default(),
             SettingsPlugin::default(),
+            ResourceInspectorPlugin::<InputSettings>::default(),
             DebugGizmosPlugin { wireframe: true, ..default() },
             PlayerPlugin::default(),
         ))

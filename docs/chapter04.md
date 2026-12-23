@@ -19,7 +19,7 @@ If every voxel stores references to its neighbours, we add more data and make ch
 
 Every byte of extra data blows up when we have millions of voxels, so we need to be extremely careful about what we store, and where.
 
-I wouldn't be surprised more complicated voxels, like chests or furnaces, will ultimately become entities.
+I wouldn't be surprised if more complicated voxels, like chests or furnaces, will ultimately become entities.
 We are working with an Entity Component System, after all.
 I'll leave that to a future chapter.
 
@@ -29,6 +29,7 @@ All a chunk needs to know is what voxels it has, and where.
 The _what_ is easy: we can create a `VoxelType` enum, that contains only the type of voxel and nothing else.
 
 ```rust
+#[derive(Clone, Copy)]
 pub enum VoxelType {
     Air,
     Grass,
@@ -38,9 +39,13 @@ pub enum VoxelType {
 The _where_ is not so straightforward.
 We can't waste space storing the voxel's position, but luckily we don't need to: based on the index of a voxel in the chunk's voxel array, we can derive its 3D coordinate within the chunk.
 
+The size of a chunk is set by two constants in the crate root: `CHUNK_WIDTH` for x and z, since chunks are square when seen from above, and `CHUNK_HEIGHT` for y.
+For now, we keep them small: 3 and 4.
+The voxels go in a `ChunkData` struct, in a new `chunk` module.
+
 We have two options for storing the voxels:
 
-- A 3D array: `[[[VoxelType; CHUNK_WIDTH]; CHUNK_HEIGHT]; CHUNK_WIDTH]`
+- A 3D array: `[[[VoxelType; CHUNK_WIDTH]; CHUNK_HEIGHT]; CHUNK_WIDTH]`, indexed as `[z][y][x]`
 - A flat array: `[VoxelType; CHUNK_WIDTH * CHUNK_HEIGHT * CHUNK_WIDTH]`
 
 Both have their advantages and disadvantages.
@@ -66,38 +71,31 @@ Putting the loops in the opposite order leads to a lot of jumping around in memo
 To determine whether a face should be shown, we need to be able to check the neighbouring voxel in that face's direction.
 That is, to determine if we should show the top face of a voxel, we check whether the voxel above it is air.
 
-Add a function for this to `chunk`.
+Add a function for this to `ChunkData`, like `get_neighbor_voxel`.
 It should receive the coordinates of the voxel, and the direction to check.
-From these inputs, determine the coordinates of the neighbouring voxel.
+As in the previous chapter, I like separate types for different concepts, so a voxel's position within a chunk gets its own `VoxelCoord` struct with `usize` fields `x`, `y` and `z`.
+From these inputs, determine the coordinates of the neighbouring voxel; implementing `Add<Direction>` for `VoxelCoord` makes this a single `pos + direction`.
 For voxels on the edge of the chunk, the neighbour might not exist, so return an `Option<VoxelType>`.
+
+Careful with the low edges: the left neighbour of x = 0 is at x = -1, which a `usize` can't hold, so `x - 1` panics.
+Using `wrapping_sub(1)` instead turns it into a huge number, so a single `x < CHUNK_WIDTH` check catches both edges.
 
 ## Spawning the chunk
 
 Instead of a voxel, we now spawn a chunk.
-The chunk is then responsible for rendering its chunks.
+The chunk is then responsible for rendering its voxels.
 Rather than filling the chunk entirely with either air or grass, create some pattern to make it more interesting.
-Put the chunk under a `VoxelWorld` parent with an identity transform and visibility, so chunks have a common home.
+Put the chunk under a parent entity named `#VoxelWorld` with a default `Transform` and `Visibility`, so chunks have a common home.
+`VoxelWorld` is only a name here, not a type.
+The parent needs `Visibility` because children inherit theirs from it.
+In `bsn!`, children go in a `Children [ ... ]` list after the parent's components.
 
-Then, we spawn the mesh.
+Then, we give the chunk entity its mesh.
 Keep the transform at the origin and leave the material unchanged.
 The only difference is the mesh; create a new function for generating a mesh from a chunk, and pass it the created chunk data.
 
-We use the same basic template as in the previous chapter for building the mesh, but here we use `Vec::new` instead of `with_capacity`, because we won't know beforehand how large the mesh will be.
-
-```rust
-fn build_mesh(chunk: &ChunkData) -> Mesh {
-    let mut vertices: Vec<Vec3> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    let mut normals: Vec<Vec3> = Vec::new();
-    let mut uvs: Vec<Vec2> = Vec::new();
-
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
-}
-```
+Building the mesh works the same as in the previous chapter: start from an empty `MeshData`, add quads, and call `build`.
+It now takes the chunk data: `build_mesh(chunk: &ChunkData) -> Mesh`.
 
 ## Generating the mesh
 
@@ -109,25 +107,13 @@ For each direction, get the neighbouring voxel.
 If there is no neighbouring voxel, or it is air, we need to render that face.
 
 Most of the rendering is actually the same as it was in the previous chapter.
-There is only one difference: the singular voxel was assumed to always be at the origin, but now we need to offset the face vertices by the voxel's coordinates.
+There is only one difference: the single voxel was always at the origin, but now each face must be placed at its own voxel.
 Otherwise, we would put all voxels at $(0, 0, 0)$.
+This is what the `origin` argument of `add_quad` is for: pass it the voxel's coordinates instead of `Vec3::ZERO`.
 
-We already have the x, y, and z coordinates of the current voxel, so we can modify the vertex function by offsetting the generated vertices by the voxel's position.
-
+The chunk is bigger than the single voxel, so move the player's spawn point back until the whole chunk is in view.
 Run the game and inspect the chunk.
 If you move the camera inside the chunk, you should see that the interior is hollow.
-
-## Refactoring meshes
-
-In future, we'll be creating a mesh for each chunk.
-For this, it can be convenient to group vertices, indices, normals, and uvs into a single `MeshData` struct.
-That keeps the relevant data in one place, and we can add some convenience functions, like `add_quad`.
-If you want, extract the mesh data into a separate struct now.
-
-Now might also be a good time to get rid of the `Face` struct.
-It was useful for generating a single cube, but now that we're generating many faces, it adds unnecessary complexity.
-Its logic can be moved into the `MeshData` instead.
-If you put the `MeshData` in a separate file, you can more easily determine which parts are specific to rendering, and should be there.
 
 ---
 

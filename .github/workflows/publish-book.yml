@@ -1,7 +1,6 @@
 name: Publish book
 
-# Builds the mdBook website (scripts/book.sh) and deploys it to GitHub Pages.
-# Requires Settings > Pages > Source = "GitHub Actions".
+# Builds the mdBook website and deploys it to GitHub Pages.
 on:
   push:
     branches: [main]

@@ -1,6 +1,9 @@
+#[cfg(since05)]
 use bevy::math::CompassQuadrant;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(since05, derive(PartialEq, Eq, Hash))]
+#[cfg_attr(since16, derive(serde::Serialize, serde::Deserialize))]
 pub enum Direction {
     /// Increasing x
     Right,
@@ -26,17 +29,6 @@ impl Direction {
         Self::Back,
     ];
 
-    // pub const fn opposite(self) -> Self {
-    //     match self {
-    //         Self::Right  => Self::Left,
-    //         Self::Left   => Self::Right,
-    //         Self::Top    => Self::Bottom,
-    //         Self::Bottom => Self::Top,
-    //         Self::Front  => Self::Back,
-    //         Self::Back   => Self::Front,
-    //     }
-    // }
-
     #[cfg(since23)]
     pub const fn offset(self) -> bevy::math::IVec3 {
         use bevy::math::IVec3;
@@ -49,20 +41,9 @@ impl Direction {
             Self::Back => IVec3::NEG_Z,
         }
     }
-
-    // /// Returns the outward-facing normal vector for this direction.
-    // pub const fn vec3(self) -> Vec3 {
-    //     match self {
-    //         Self::Right  => Vec3::X,
-    //         Self::Left   => Vec3::NEG_X,
-    //         Self::Top    => Vec3::Y,
-    //         Self::Bottom => Vec3::NEG_Y,
-    //         Self::Front  => Vec3::Z,
-    //         Self::Back   => Vec3::NEG_Z,
-    //     }
-    // }
 }
 
+#[cfg(since05)]
 impl TryInto<CompassQuadrant> for Direction {
     type Error = ();
 

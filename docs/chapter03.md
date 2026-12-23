@@ -16,15 +16,7 @@ This groups the different data of each voxel by type ([AoS2SoA](https://en.wikip
 ## Visualizing meshes
 
 We can visualize the so-called _wireframe_ of a mesh by drawing lines between the vertices of each triangle.
-In Bevy, we can do this by adding the `WireframePlugin` to our app.
-Then, we insert the configuration globally for all meshes:
-
-```rust
-WireframeConfig {
-    global: true,
-    ..default()
-}
-```
+We already turned this on in the previous chapter, with the `WireframePlugin` in our `DebugGizmosPlugin`, so there's nothing to add here.
 
 Run the game, and see what the mesh looks like.
 Use the inspector to adjust the scale of the cube, and observe how the wireframe changes.
@@ -40,7 +32,7 @@ We use triangles because they are the simplest 2D shape, making them the easiest
 
 In its simplest form, a mesh consists of a list of _vertices_ and a list of _indices_.
 The vertices define the corners of the triangles in the mesh.
-Each 3-tuple in the list of indices tells which three vertices form a triangle.
+Each group of three indices tells which three vertices form a triangle.
 
 To make a triangle, we need three vertices and three indices.
 The triangle is then formed by connecting the three vertices in the order specified by the indices.
@@ -48,7 +40,7 @@ Say, we have the following vertices: $v_0 = (0, 0)$, $v_1 = (1, 0)$, and $v_2 = 
 
 ![Three vertices: v0 at (0, 0), v1 at (1, 0), and v2 at (0, 1).](img/chapter03-triangle-vertices.svg)
 
-If the indices are `[0, 2, 1]`, then the triangle is formed by connecting $v_0$ to $v_2$, $v_2$ to $v_1$, and $v_1$ back to $v_0$.
+If the indices are `[0, 2, 1]`, then the triangle is formed by connecting $v_0$ to $v_2$, $v_2$ to $v_1$, and $v_1$ back to $v_0$, going clockwise.
 
 ![The indices [0, 2, 1] connect v0 to v2, v2 to v1, and v1 back to v0, in clockwise order.](img/chapter03-triangle-winding.svg)
 
@@ -68,6 +60,7 @@ However, that means we need to be careful about the order in which we create tri
 (Using the wireframe view can help you find these kinds of errors.)
 
 By default, Bevy uses a [counter-clockwise](https://docs.rs/bevy/latest/bevy/mesh/struct.Mesh.html) winding order.
+The visible side of a triangle is the side from which its vertices go counter-clockwise.
 That means the example from before would be invisible, because the triangle is facing the wrong way.
 Instead, we should create the square from the indices `[0, 1, 2, 2, 1, 3]`.
 
@@ -104,15 +97,15 @@ In the image below, that corresponds to cyan, orange, and orange, respectively.
 ![](https://cssgradient.imgix.net/4SQ9NqVn7xyjM7C8kUYj1Q/5d5c370fd2c12ce31ca6f4fb84edb3f0/linear-gradient.png)
 
 Then, when we render a triangle, for each pixel in the triangle, we interpolate the UV coordinates of its three vertices to find the corresponding pixel in the texture.
-A pixel a third of the way between vertices $v_0$ and $v_1$ would thus use a weighted average of their corresponding UV coordinates: $\frac{2}{3}v_0(uv) + \frac{1}{3}v_1(uv)$.
+A pixel a third of the way between vertices $v_0$ and $v_1$ would thus use a weighted average of their corresponding UV coordinates: $\frac{2}{3}v_0(uv) + \frac{1}{3}v_1(uv)$, where $v_i(uv)$ is the UV coordinate of $v_i$.
 In the above gradient, that would be a yellow-ish colour.
 We repeat this process for every pixel in the triangle, until the whole surface is coloured.
 
 ![UV coordinates of a 2x2 spritesheet with stone, dirt, wood, and log textures; v grows downwards.](img/chapter03-uv-atlas.svg)
 
-> You might have noticed that the [y-axis points downwards](https://bevy-cheatbook.github.io/pitfalls/uv-coordinates.html) in the image. This is inconsistent with Bevy's coordinate system, where the y-axis points up. It is, however, consistent with how most image file formats store pixel data, and with how most graphics APIs work:
+> You might have noticed that the [y-axis points downwards](https://bevy-cheatbook.github.io/pitfalls/uv-coordinates.html) in the image. This is inconsistent with Bevy's coordinate system, where the y-axis points up. It is, however, consistent with how most image file formats store pixel data, and with how most graphics APIs work.
 
-Our voxel has six faces, each consisting of two triangles.
+Our voxel has six faces, each consisting of two triangles and four vertices.
 This gives our voxel a total of $6 \times 4 = 24$ vertices, $6 \times 2 \times 3 = 36$ indices, $6 \times 4 = 24$ normals, and $6 \times 4 = 24$ UV coordinates.
 
 ## Building the mesh
@@ -127,10 +120,12 @@ We now have everything we need to generate our first mesh:
 We'll work backwards in constructing the mesh: we won't know what to make before we know what Bevy expects.
 We already know from the previous chapters that we need a `Mesh3d` and `MeshMaterial3d` component to render a mesh.
 We leave the material a solid colour for now.
-Thus, we need to figure out what to put in the asset store in place of the `Cuboid`.
+Thus, we need to figure out what to put in `asset_value` in place of the `Cuboid`.
+A `Cuboid` is centred on its origin, but our mesh will span from $0$ to $1$ on every axis, so its origin is a corner.
+That means the voxel's `Transform` goes back to the origin.
 
 If we look up [the documentation](https://docs.rs/bevy/latest/bevy/prelude/struct.Mesh.html) for `Mesh`, there is immediately a subsection _manual creation_ at the top.
-We see the four core components that we discussed before:
+We see the four parts that we discussed before:
 
 - `Mesh::ATTRIBUTE_POSITION` sets the vertices,
 - `Mesh::ATTRIBUTE_NORMAL`, sets the normals,
@@ -143,30 +138,40 @@ Most of the time this will be `PrimitiveTopology::TriangleList`.
 Because we know that, in future, our mesh will change when we build or destroy blocks, we want to keep it in memory, so we use the default value.
 If the mesh is unchanging, we would use `RenderAssetUsages::RENDER_WORLD` instead to save memory.
 
-We can copy-paste this as a starting point for our voxel mesh.
+In future, we'll be creating a mesh for each chunk, so it's convenient to group the vertices, indices, normals, and UV coordinates into a single `MeshData` struct.
+That keeps the relevant data in one place, and we can give it some convenience functions.
+Put it in its own `meshdata` module; that makes it easier to see which parts are specific to rendering.
+
+We can copy-paste the skeleton below as a starting point.
+`Indices` and `PrimitiveTopology` aren't in the prelude; import them from `bevy::mesh`, and `RenderAssetUsages` from `bevy::asset`.
 
 ```rust
-fn build_mesh() -> Mesh {
-    let mut vertices: Vec<Vec3> = Vec::with_capacity(6 * 4);   // 4 vertices per face
-    let mut indices: Vec<u32> = Vec::with_capacity(6 * 2 * 3); // 2 triangles per face
-    let mut normals: Vec<Vec3> = Vec::with_capacity(6 * 4);    // 4 normals per face
-    let mut uvs: Vec<Vec2> = Vec::with_capacity(6 * 4);        // 4 uvs per face
+#[derive(Default)]
+pub struct MeshData {
+    vertices: Vec<Vec3>,
+    indices: Vec<u32>,
+    normals: Vec<Vec3>,
+    uvs: Vec<Vec2>,
+}
 
-    todo!();
-
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
+impl MeshData {
+    pub fn build(self) -> Mesh {
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.vertices)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
+            .with_inserted_indices(Indices::U32(self.indices))
+    }
 }
 ```
 
 Each face has its own set of vertices, normals, and UV coordinates, so we can process the six faces independently.
+Give `MeshData` a function `add_quad(direction, origin)` that adds one face (a _quad_, a four-sided shape) to the mesh.
+The direction says which way the face points, and the origin is the corner of the voxel it belongs to.
+We only have one voxel, at $(0, 0, 0)$, so for now the origin is always `Vec3::ZERO`, but the next chapter will need it.
 
-For convenience, we can define a `Face` struct.
-It only needs to contain the direction that this face is pointing.
-A `Vec3` would be enough, but I like to create separate types for different concepts, so the compiler won't allow us to mix them up by accident.
+A `Vec3` would be enough for the direction, but I like to create separate types for different concepts, so the compiler won't allow us to mix them up by accident.
+So the direction gets its own enum:
 
 ```rust
 enum Direction {
@@ -185,8 +190,9 @@ enum Direction {
 }
 ```
 
-Then, for each direction we create a face in `build_mesh`.
-Assuming `Face` has four functions for generating the vertices, indices, normals, and UV coordinates, we can extend the corresponding vectors with the data for each face using `extend` (e.g. `vertices.extend(&face.get_vertices())`).
+Then, a `build_mesh` function, whose result goes in place of the `Cuboid`, creates an empty `MeshData`, adds a quad for each direction, and returns the result of `build`.
+Rust can't loop over the variants of an enum, so give `Direction` a constant `ALL` array with the six directions.
+Assuming we have four functions for generating the vertices, indices, normals, and UV coordinates of a quad (`quad_vertices`, `quad_indices`, `quad_normals` and `quad_uvs`, each returning a fixed-size array; they take the arguments they need, which we'll get to below), `add_quad` extends the corresponding vectors with their output using `extend` (e.g. `self.vertices.extend(quad_vertices(direction, origin))`).
 Now it comes down to implementing those four functions.
 
 Remember that a face consists of two triangles, for a total of four vertices and six indices.
@@ -201,13 +207,13 @@ Otherwise, you'll get a very weird-looking voxel.
 ![The four vertices of a face: 0 bottom left, 1 bottom right, 2 top left, 3 top right.](img/chapter03-face-order.svg)
 
 For constructing the two triangles we again have multiple options.
-We could 'cut' the square from top left to bottom right, or from bottom left to top right.
+We could 'cut' the square from bottom left to top right, or from top left to bottom right.
 I've chosen the latter:
 
 ![The face split along the edge from 2 to 1 into two counter-clockwise triangles.](img/chapter03-face-triangles.svg)
 
 So we now have two triangles, consisting of the vertices `0, 1, 2` and `1, 2, 3`.
-But, remember that the order of the vertices matters: we need to make sure that vertices are added in a counter-clockwise order.
+But, remember that the order of the vertices matters: we need to make sure that vertices are listed in a counter-clockwise order.
 For the first triangle, `0, 1, 2` is already correct, for the second triangle we order the vertices as `2, 1, 3`.
 
 But wait!
@@ -215,7 +221,7 @@ But wait!
 What if this is the second face we are adding to the mesh?
 Then, `0, 1, 2, 3` correspond to the indices of the vertices that were added by the previous face.
 Thus, we need to offset the indices by the number of vertices that were already present in the mesh before we started with the current face.
-Compute this in `build_mesh`, and pass it into this function as an argument.
+Compute this in `add_quad` (it's the length of the vertex list), and pass it into `quad_indices` as an argument.
 
 ### Vertices
 
@@ -225,7 +231,7 @@ Here, we can't really do better than a case distinction for each direction.
 Let's start with just the right face now, after which you should be able to do the rest.
 
 ```rust
-match self.direction {
+match direction {
     Direction::Right => [
         todo!(), // Bottom left  (v0)
         todo!(), // Bottom right (v1)
@@ -250,6 +256,10 @@ From that point of view, the order of the vertices should be:
 
 From here, you should be able to match $v_0$ through $v_3$ to the corresponding coordinates you found in the cube, putting them in place of the `todo`s.
 Repeat this process for the five other faces.
+Finally, add `origin` to each of the vertices, so a face can be placed at any voxel.
+For the side faces, "bottom" is clear, but for the top and bottom faces it depends on how you hold your head.
+I look at the top face with the front edge at the bottom, and at the bottom face with the back edge at the bottom.
+This decides which way textures face on those faces later on, so pick one and stick with it.
 
 ### Normals
 
@@ -266,7 +276,7 @@ Nonetheless, for completeness we'll set the UV coordinates to the entire texture
 Remember that we added the four vertices of the face in the order: bottom left, bottom right, top left, and top right, looking at the face from the outside.
 
 Thus, the first vertex should have UV coordinates at the bottom left of the texture.
-But, remember that the y-axis is flipped in UV coordinates, so the bottom left voxel actually has $y = 1$ in UV coordinates.
+But, remember that the y-axis is flipped in UV coordinates, so the bottom left vertex actually has $y = 1$ in UV coordinates.
 Because you can't visually see whether what you've done is correct, I'll just give you the UV coordinates for the four vertices, in order: $(0, 1)$, $(1, 1)$, $(0, 0)$, and $(1, 0)$.
 
 > Your voxel not quite looking like a voxel? Remember to enable the wireframe view to help you debug the mesh. Pay particular attention to the list of indices, as this is the most common source of errors. When in doubt, apply your code on paper to visually verify that the triangles are formed correctly.
