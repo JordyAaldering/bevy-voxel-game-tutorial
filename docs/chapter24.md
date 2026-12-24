@@ -17,11 +17,9 @@ It doesn't need to be perfect, but a blocky shadow for a tree would look bad: it
 The classic technique for this is [_shadow mapping_](https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping), which is also what Bevy uses for its own lights.
 The idea is simple:
 
-1.
-Render the scene from the light's point of view, but only keep the depth: how far the nearest surface is from the light, for every pixel.
+1. Render the scene from the light's point of view, but only keep the depth: how far the nearest surface is from the light, for every pixel.
    This is the _shadow map_.
-2.
-When drawing the scene normally, compute for every pixel where it would be in the light's view, and compare its depth with the shadow map.
+2. When drawing the scene normally, compute for every pixel where it would be in the light's view, and compare its depth with the shadow map.
    If the shadow map has something closer to the light, something is between this pixel and the sun, so it's in shadow.
 
 Because the shadow map is just a render of the actual meshes, a tree's shadow has the shape of the tree's actual canopy, without us projecting any geometry onto the terrain.
@@ -92,6 +90,9 @@ Bevy's depth prepass already handles this for a `StandardMaterial` with `AlphaMo
 We set the chunk material to `AlphaMode::Mask(0.5)` in chapter 20, so our transparent blocks already cast the right shadows.
 Models from glTF files carry their own alpha mode, so cutout leaves on a model will work the same way.
 
+> The shadow map has eight texels per block, so holes much smaller than that get lost.
+> After the edge filtering at the end of this chapter, a hole or a twig thinner than about one texel disappears from the shadow.
+
 ## Sampling the shadow map
 
 Our chunk material from the previous chapter gets three new bindings: the shadow map, a _comparison sampler_ for it, and the sun camera's view-projection matrix.
@@ -100,14 +101,10 @@ The material is created before the sun camera exists, so start with a 1 by 1 pla
 
 In the fragment shader:
 
-1.
-Move the fragment's world position a little along its normal, and multiply it by the sun matrix.
-2.
-Convert the result to texture coordinates, and the depth in the sun view.
-3.
-If it's outside the sun view, it's further away than the shadow distance, so treat it as fully lit.
-4.
-Otherwise, compare its depth with the shadow map using `textureSampleCompare`.
+1. Move the fragment's world position a little along its normal, and multiply it by the sun matrix.
+2. Convert the result to texture coordinates, and the depth in the sun view.
+3. If it's outside the sun view, it's further away than the shadow distance, so treat it as fully lit.
+4. Otherwise, compare its depth with the shadow map using `textureSampleCompare`.
 
 A comparison sampler doesn't return the stored depth, but whether the comparison passes, as 0 or 1.
 Better still, with linear filtering the GPU compares four neighbouring texels and blends the results, which softens the edges of shadows for free.
@@ -153,57 +150,196 @@ The shading does not quite look right yet.
 
 ![](img/chapter24-artefacts2.png)
 
-### Artefacts on slopes: the shader has no N·L term
+There are two separate problems here.
+Where the sunlight runs almost along a slope, the marching-cubes triangles flip between lit and shadowed, which gives the sawtooth pattern on the mountain.
+And everywhere, the shadow edges are soft and wobbly, and they crawl when you walk or as the sun moves, while I want sharp lines for this style.
+Both have more than one cause, so let's go through them one by one.
 
-At the moment the shadow map alone decides whether a surface is lit.
-When the light runs almost along a slope, the depth comparison becomes unstable: tiny depth differences decide the result, so neighbouring triangles flip between lit and shadowed.
-That's the sawtooth pattern on the mountain in the screenshots.
-A constant bias can't fix it, because the error grows without limit as the angle gets flatter.
+### Surfaces facing away from the sun
 
-The usual fix is to stop asking the shadow map about surfaces whose angle already answers the question.
-A surface facing away from the sun is in shadow, whatever the map says:
+So far, the shadow map alone decides whether a surface is lit.
+When the light grazes a surface, that depth comparison becomes unreliable: tiny differences in depth decide the result, so neighbouring triangles flip between lit and shadowed.
+No constant bias fixes this, because the error grows without limit as the angle gets flatter.
+
+But we don't need the shadow map to tell us that a surface facing away from the sun is dark.
+The angle between its normal and the sunlight already tells us: the dot product $N \cdot L$ of the unit normal and the unit direction towards the sun.
+If it's zero or less, the surface faces away from the sun, so it's in shadow whatever the map says.
+Only surfaces that face the sun still need the shadow map, and for those the comparison is reliable.
+
+Give the chunk material one more binding, the direction towards the sun, and set it in the same system that updates the sun matrix, from the same value the sun camera uses.
+In the shader, compute $N \cdot L$, and use a visibility of 0 when it's not positive, whatever the shadow map says.
+
+I use a hard cut-off, which gives a sharp line between lit and unlit that suits the low-poly look.
+For now that line follows the triangles of the terrain; we'll come back to that at the end of this chapter.
+If you prefer softer shading, you can multiply the sky light by $N \cdot L$ instead, or round it to two or three bands for a toon look.
+
+### A bias that follows the slope
+
+The normal bias of $0.3$ blocks is the same for every surface, but how much a surface needs depends on how the light hits it.
+For a surface facing the sun, the depth hardly changes within one texel of the shadow map; at a grazing angle, one texel covers a large range of depths.
+So scale the offset by the sine of the angle between the normal and the sunlight, $\sqrt{1 - (N \cdot L)^2}$, and by the size of one shadow-map texel in the world, $2 \cdot 128 / 2048 = 0.125$ blocks.
+I use $1.5$ texels times the sine, but never less than $0.2$ texels, so surfaces facing the sun get almost no offset and tree shadows stay attached to their trunks.
+
+You can work out the texel size in the shader, from the sun matrix and `textureDimensions`, so it follows the plugin's settings without another binding.
+The depth bias stays as it was.
+
+### Tilting the sun's path
+
+The sun orbits in the x-y plane, straight through the top of the sky.
+At noon, sunlight runs exactly parallel to every wall, and at sunrise and sunset to every floor.
+Every voxel face is aligned with an axis, so that worst case for the depth comparison happens across the whole world at once.
+
+So tilt the orbit around the x-axis; I use 25°:
+
+$$\text{sun direction} = R_x(25°) \, (\sin(2\pi t), -\cos(2\pi t), 0)$$
+
+where $R_x$ rotates around the x-axis.
+Sunrise and sunset are still at $+x$ and $-x$, but at noon the sun now stands a little towards $+z$, so it never lines up with block faces.
+Minecraft shader packs offer the same thing as a "sun path rotation" setting, for the same reason, and it also gives more interesting shadows.
+
+`Vec3::Z` is no longer perpendicular to the sun's orbit, so it no longer works as the camera's up direction.
+Use the normal of the tilted orbit instead: `Vec3::Z` rotated by the same tilt, which is perpendicular to every sun direction.
+
+I put the sun direction in one shared function, used by the sun camera, the new shader binding, and the sun intensity of the sky light.
+The sky light uses the height of the tilted direction, so the sky darkens exactly when the shadows say the sun goes down.
+The sun now rises a little more slowly, reaching only $\cos(25°) \approx 0.91$ of its old height at noon, so dawn and dusk take a bit longer; at midday the sky is still at full brightness.
+
+### Keeping the shadows still
+
+The sun camera follows the player exactly.
+When the player moves, the texel grid of the shadow map moves by a fraction of a texel, so every texel covers a slightly different piece of the world than in the previous frame.
+Shadow edges fall on texel boundaries, so they shift back and forth: they crawl.
+
+The fix is to move the camera only by whole texels.
+Compute the camera's rotation first, then express the player's position in the camera's own axes, using the inverse of that rotation.
+Round the right and up components (x and y) to multiples of the texel size, round the component along the sunlight (z) to whole blocks, and rotate back.
+Aim the camera at that snapped position instead of at the player.
+A shadow that doesn't move then stays on exactly the same texels from frame to frame.
+This is often called a _stable_ shadow map.
+
+The sun causes the same crawl: it moves a tiny bit every frame, which turns the texel grid.
+Round the time of day to steps of $0.25°$ of the orbit (1440 steps per day) before computing the sun direction, and use that rounded direction for both the sun camera and the shader binding, so they always agree.
+The shadows now jump a tiny bit once per step, instead of crawling all the time.
+The sky light can keep using the smooth time of day.
+Rounding the distance along the sunlight is harmless, because an orthographic view doesn't change with distance: only the depth range shifts, by at most half a block.
+A bonus: the material now only changes when the player crosses a texel or a block, or the sun crosses a step, instead of every frame.
+
+### Sharp edges
+
+Now that the shadow map stays still, I wanted harder edges than PCF gives.
+Its four samples, each blending 2×2 texels, smear every edge over about three texels.
+My first idea was to replace them with a single `textureSampleCompare`, with the sampler's `min_filter` and `mag_filter` set to `Nearest`, so each comparison reads exactly one texel.
+
+That does give sharp edges, but they're staircases of texels, an eighth of a block wide.
+When the sun is low, each texel lands on the ground as a long sliver, about $0.125 / \sin(\text{sun height})$ blocks long, so roughly 0.7 blocks at 10°.
+The staircase then turns into a very distinct sawtooth.
+
+![](img/chapter24-sawtooth.png)
+
+The trick is to keep the blur, and then cut it off.
+Go back to `Linear` filtering and the four samples, half a texel from the lookup in both directions, and average them.
+Together, they blend the comparisons of the texels around the lookup, up to one and a half texels away, with the nearest weighing most.
+That gives a soft ramp where the shadow map changes from lit to shadowed.
+Now treat everything above 0.5 as lit, and everything below as shadowed.
+The 0.5 line through a blurred staircase doesn't follow the steps, but runs smoothly between them, so a shadow edge at an angle becomes an almost straight line.
+Edges that run nearly along the texel grid can still show a slight wave every few texels, but nothing like the sawtooth.
+It's the same idea that gives sharp, smooth font outlines from a low-resolution texture.
+
+A plain `step(0.5, visibility)` makes the edge itself jagged on screen, so I use a ramp one screen pixel wide instead:
 
 ```wgsl
-let n_dot_l = dot(normalize(in.world_normal), sun_dir);
-let facing = step(0.0, n_dot_l);           // hard edge
-// or a couple of toon bands: floor(n_dot_l * 3.0) / 3.0
-shadow_visibility = facing * sun_shadow_visibility(...);
+let h = 0.5 * fwidth(visibility);
+let edge = smoothstep(0.5 - h, 0.5 + h, visibility);
 ```
 
-The shadow map then only has to handle surfaces that face the sun, where it's reliable.
-Grazing triangles switch cleanly at a sharp line along the terrain's shape, which suits a low-poly look.
-`sun_dir` can be a new uniform, or you can read it from the matrix you already pass in: for an orthographic projection it's `normalize(vec3(m[0][2], m[1][2], m[2][2]))`.
+`fwidth` tells how much a value changes from one pixel to the next, so the ramp is always about one pixel wide, however close or far the shadow is.
+The GPU computes it by comparing neighbouring pixels, so WGSL only allows it where all neighbouring pixels run the same code: in _uniform control flow_, not inside an `if` or after an early `return`.
+So do the shadow lookup at the top of the fragment shader, for every fragment.
+That means no early `return` for surfaces facing away from the sun or outside the sun view any more: compute everything, and pick the result with `select` at the end.
+Surfaces facing away from the sun now also pay for the four samples, but that's cheap.
 
-### The bias doesn't adapt to the angle
+Without the snapping from the previous section, the edges would still visibly crawl, which is why the two go together.
+At a very low sun, one texel still covers a long stretch of ground, so fine detail of whatever casts the shadow gets lost; the cut-off makes that look like rounded blobs rather than teeth.
+If you want more detail, double the resolution to 4096 (four times the memory), or reduce the shadow distance.
 
-`SUN_SHADOW_NORMAL_BIAS = 0.3` is the same for every surface.
-The usual approach is to scale it by the texel size (2·128/2048 = 0.125 blocks) and by `sqrt(1 - n_dot_l²)`, which is the sine of the angle between the surface normal and the sun.
-Surfaces facing the sun then get almost no offset, so tree shadows stay attached to the trunk.
-Grazing surfaces get more offset, but fix 1 already removes most of those.
+### The shadow terminator
 
-### The sun moves exactly through the block axes
+With sharp edges, a new problem becomes obvious.
+When the sun gets low, a whole slope of marching-cubes terrain suddenly goes dark at once, and the edges of shadows on the slopes are a sawtooth.
 
-`sun_from_player` keeps the sun in the x-y plane, passing straight overhead.
-At noon every vertical wall is lit at exactly 90° (the worst case), and at sunrise and sunset every floor is.
-Tilting the orbit by about 20–30° around X means it never lines up with block faces.
-Minecraft shader packs offer this as a "sun path rotation" setting for the same reason, and it also gives more interesting shadows.
+The cause is the terrain mesh, not the shadows.
+Our marching cubes put every vertex halfway along an edge, so the triangles only face a handful of directions: flat, 45°, and the corner diagonals.
+A hill that looks like a gentle slope is really a staircase of flat and 45° facets, and thousands of them share exactly the same normal.
+So they all cross the line where $N \cdot L$ becomes zero in the same frame.
+And at a low sun, each facet of the staircase is shadowed by the step in front of it, which gives the sawtooth.
 
-### Wobbly edges: the shadow map shifts every frame
+That line between lit and unlit is called the _terminator_, and this is a well-known problem with low-poly meshes, called the _shadow terminator problem_.
+On a smooth surface, the terminator moves gradually as the light moves, and the shadow the surface casts starts exactly at it.
+On facets, it jumps from edge to edge.
+The usual fix is to light the smooth surface that the mesh approximates instead of the facets: use smooth normals for the lighting, and do the shadow lookup from that smooth surface too.
+If you want to read more, see chapter 4, "Hacking the Shadow Terminator", of [Ray Tracing Gems II](https://www.realtimerendering.com/raytracinggems/rtg2/index.html), which is free to download.
 
-- **Moving.** `follow_player` puts the sun camera at the player's exact position, so the shadow map grid shifts by part of a texel every frame and every edge crawls.
-  Rounding the camera position to whole texels in light space (multiples of 0.125 blocks along the camera's right and up axes) makes shadows stay still while you walk.
-  This is the standard "stable shadow map" technique.
-- **Time of day.** The sun's angle also changes a little every frame, which causes the same crawl.
-  Updating the angle in small steps (for example every few seconds, or every 0.25°) makes shadows jump occasionally instead of crawling constantly.
-  For a stylized look this usually looks better.
+You might think of a simpler rule, like letting the shadow move in from the top of a slope.
+I tried to think that through, but it breaks as soon as two slopes are stacked: the lower one would get a shadow at its top too.
+Smooth normals don't need such a rule, because they follow the actual shape of the terrain.
 
-### Soft edges: the filtering blurs them
+### Smooth normals for the terrain
 
-`sample_sun_visibility` takes four bilinear 2×2 comparisons spaced 0.75 texels apart, so each edge blurs over about 3 texels (around 0.35 blocks).
-For sharp lines:
+Which smooth surface do our voxels describe?
+Imagine blurring the solid blocks into a cloud: the cloud is densest inside the terrain and fades out towards the air.
+The smooth normal at a vertex points to where the cloud fades fastest, which is the direction of steepest decline.
 
-- Use a single `textureSampleCompare` tap.
-- Set `mag_filter`/`min_filter` to `Nearest` in `sun_depth_image` for fully hard edges.
+You can compute that directly as a sum over the solid voxels near the vertex.
+Every solid voxel pushes the normal away from itself, and closer voxels push harder:
 
-Without fix 4 this turns the blur into crawling stair-steps, so do them together.
-If 1/8-block steps look too coarse, use 4096 or shrink `shadow_distance`.
+$$n = \text{normalize}\Big(\sum_{\text{solid } c} w(p - c) \, (p - c)\Big)$$
+
+where $p$ is the vertex, $c$ the centre of a solid voxel, and $w$ a Gaussian weight.
+I use a standard deviation of 1 block, and only look at voxels within 2.5 blocks of the vertex along each axis.
+If the sum is almost zero, or points away from the facet, fall back to the facet's own normal.
+
+Write these smooth normals into the mesh's normals, in a pass after the mesh is built, so the facet normal can still choose the texture first.
+The physics keeps using the flat facet normals.
+Each vertex position always gets the same normal, so the normals are now continuous across facets, and the GPU interpolates them smoothly over each triangle.
+This needs voxels from the neighbouring chunks, up to 2 blocks past the edge, but the mesher already waits for all eight neighbours, so there are no seams at chunk borders.
+When a block near a chunk border changes, the neighbouring chunk needs new normals too.
+The light from the previous chapter already remeshes every chunk within its reach, which is much more than 2 blocks, so this needs no extra code.
+
+Only the marching-cubes terrain gets smooth normals; the cube faces of blocks keep their own.
+The blur does cost some time when meshing; caching the normal per vertex position keeps that small.
+
+In the shader, use the smooth normal for $N \cdot L$ and for the slope-scaled bias.
+But I still want the faceted look of the face shading, so for that, rebuild the flat facet normal in the fragment shader.
+The trick: `dpdx` and `dpdy` give how a value changes to the neighbouring pixel, and for a position on a flat triangle, both changes lie in the triangle's plane, so their cross product is the facet normal.
+
+Don't use the world position for this, though.
+Far from the origin, from about a thousand blocks out, a 32-bit float can't tell nearby positions apart precisely enough, and the facet normal turns noisy.
+The position relative to the camera stays small and precise.
+Bevy doesn't pass one to the fragment shader, but you can rebuild it from the pixel's coordinate and depth with `frag_coord_to_ndc` and `position_ndc_to_view`:
+
+```wgsl
+let view_position = position_ndc_to_view(frag_coord_to_ndc(in.position));
+let facet = direction_view_to_world(cross(dpdx(view_position), dpdy(view_position)));
+```
+
+Flip it if it disagrees with the smooth normal, since its sign depends on the winding and the screen orientation.
+Like `fwidth` in the shadow lookup, `dpdx` and `dpdy` need uniform control flow, so compute the facet normal at the top of the fragment shader too.
+
+### Lifting the lookup off the staircase
+
+The smooth normals fix the popping, but the shadow map still contains the staircase.
+A facet that the smooth surface says is lit can still be shadowed by the facet in front of it.
+
+So for the shadow lookup, move the receiver further along the smooth normal, by up to half a block, which lifts it above the staircase.
+Only terrain needs this; on flat ground or a tree it would detach the shadow from whatever casts it.
+The shader can tell the difference without any flag: where the smooth normal and the facet normal disagree, we're on a facet of the staircase, and where they agree, we're on a cube face, flat ground, or a model.
+I ramp the extra offset in from about 1° to 9° of disagreement, and use whichever offset is larger, this one or the slope-scaled bias.
+
+Shadows on slopes can now shift by up to half a block, but I prefer that over the sawtooth.
+
+> A long slope with one uniform gradient still goes dark all at once when the sun passes its angle.
+> That's physically right: then the top edge of the slope casts its shadow onto the terrain below it.
+
+What smooth normals can't fix is the outline of the terrain itself: a terrace edge that zigzags, seen from above, still casts a zigzag shadow.
+The only fix for that is smoother geometry, for example placing the marching-cubes vertices based on a blurred density instead of halfway along each edge.
+That changes how the terrain looks from chapter 19 on, so I'll leave it as it is for now.

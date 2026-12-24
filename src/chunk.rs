@@ -215,6 +215,12 @@ impl ChunkData {
         self.build_binary_terrain_mesh(neighbors, atlas)
     }
 
+    /// Builds the binary marching-cubes mesh of the terrain voxels, with samples at voxel centres.
+    ///
+    /// Requires the north, east and north-east neighbours for the cells on the far border. From chapter
+    /// 24 on it also replaces the facet normals with smooth lighting normals (see
+    /// [`Self::terrain_solid_field`]), which read two voxels into all eight neighbours; textures and
+    /// UVs still follow the facet normal.
     #[cfg(since19)]
     fn build_binary_terrain_mesh(&self, neighbors: &ChunkNeighbors, atlas: &VoxelAtlas) -> Mesh {
         use crate::marching::OFFSETS;
@@ -282,7 +288,53 @@ impl ChunkData {
                 }
             }
         }
+
+        // Light with the smooth surface the voxels approximate, not the facets
+        #[cfg(since24)]
+        {
+            let mut field = self.terrain_solid_field(neighbors);
+            mesh.map_normals(|position, flat| field.smooth_normal(position, flat));
+        }
+
         mesh.build()
+    }
+
+    /// The terrain occupancy around this chunk, for [`crate::marching::SolidField::smooth_normal`].
+    ///
+    /// Voxel `(x, y, z)` of this chunk is index `(x, y, z)`, matching the mesh space of
+    /// [`Self::build_binary_terrain_mesh`] (centres at `i + 0.5`). The box reaches two voxels past every
+    /// side, which covers the blur radius of every vertex and reads into all eight neighbours, so equal
+    /// world positions get equal normals in both chunks. Below the world counts as solid and above it as
+    /// air. A missing neighbour (only in tests; meshing requires all eight) repeats the nearest column of
+    /// this chunk.
+    ///
+    /// Cost: 37 x 69 x 37 (about 94k) voxel reads, once per terrain mesh.
+    #[cfg(since24)]
+    fn terrain_solid_field(&self, neighbors: &ChunkNeighbors) -> crate::marching::SolidField {
+        let width = CHUNK_WIDTH as i32;
+        let height = CHUNK_HEIGHT as i32;
+        let solid = |pos: IVec3| {
+            if pos.y < 0 {
+                return true;
+            }
+            if pos.y >= height {
+                return false;
+            }
+
+            let (dx, dz) = (pos.x.div_euclid(width), pos.z.div_euclid(width));
+            let (chunk, x, z) = match neighbors.at(dx, dz) {
+                Some(chunk) => (chunk, pos.x.rem_euclid(width), pos.z.rem_euclid(width)),
+                // `at(0, 0)` is `None` too: this chunk, where clamping changes nothing
+                None => (self, pos.x.clamp(0, width - 1), pos.z.clamp(0, width - 1)),
+            };
+            chunk[VoxelCoord::new(x as usize, pos.y as usize, z as usize)].is_terrain()
+        };
+
+        crate::marching::SolidField::new(
+            IVec3::splat(-2),
+            UVec3::new(CHUNK_WIDTH as u32 + 5, CHUNK_HEIGHT as u32 + 5, CHUNK_WIDTH as u32 + 5),
+            solid,
+        )
     }
 
     fn is_face_visible(&self, neighbors: &ChunkNeighbors, voxel_pos: VoxelCoord, direction: Direction) -> bool {
@@ -445,6 +497,68 @@ mod binary_terrain_tests {
             .sum();
         assert_eq!(area, (CHUNK_WIDTH * CHUNK_WIDTH) as f32);
         assert!(positions.iter().all(|position| position[1] == 3.0));
+
+        // Smooth lighting normals of flat ground point straight up, also on the borders
+        #[cfg(since24)]
+        {
+            let Some(VertexAttributeValues::Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+                panic!("missing normals")
+            };
+            assert!(normals.iter().all(|&normal| Vec3::from_array(normal).angle_between(Vec3::Y) < 1e-5));
+        }
+    }
+
+    #[test]
+    #[cfg(since24)]
+    fn smooth_normals_match_across_chunk_borders() {
+        let width = CHUNK_WIDTH as i32;
+        let mut chunks = bevy::platform::collections::HashMap::default();
+        for cz in -1..=1 {
+            for cx in -1..=2 {
+                let coord = ChunkCoord::new(cx, cz);
+                let mut chunk = ChunkData::new(coord, Entity::PLACEHOLDER);
+                for z in 0..CHUNK_WIDTH {
+                    for x in 0..CHUNK_WIDTH {
+                        // A slope that rises along x and z, across the border between chunks 0 and 1
+                        let (wx, wz) = (cx * width + x as i32, cz * width + z as i32);
+                        let height = (10 + wx.div_euclid(2) + wz.div_euclid(3)).clamp(1, CHUNK_HEIGHT as i32 - 1);
+                        for y in 0..height as usize {
+                            chunk[VoxelCoord::new(x, y, z)] = VoxelType::from_terrain(TerrainType::Stone);
+                        }
+                    }
+                }
+                chunks.insert(coord, Arc::new(chunk));
+            }
+        }
+
+        let mut images = Assets::<Image>::default();
+        let (atlas, _) = build_voxel_atlas(&mut images).unwrap();
+        let [west, east] = [ChunkCoord::new(0, 0), ChunkCoord::new(1, 0)].map(|coord| {
+            let mesh = chunks[&coord].build_terrain_mesh(&ChunkNeighbors::from(coord, &chunks), &atlas);
+            let (Some(VertexAttributeValues::Float32x3(positions)), Some(VertexAttributeValues::Float32x3(normals))) =
+                (mesh.attribute(Mesh::ATTRIBUTE_POSITION), mesh.attribute(Mesh::ATTRIBUTE_NORMAL))
+            else {
+                panic!("missing positions or normals")
+            };
+            positions
+                .iter()
+                .zip(normals)
+                .map(|(&position, &normal)| (Vec3::from_array(position), Vec3::from_array(normal)))
+                .collect::<Vec<_>>()
+        });
+
+        // The west mesh's last cells end at x = CHUNK_WIDTH + 0.5, where the east mesh's first cells start
+        let border = CHUNK_WIDTH as f32 + 0.5;
+        let mut shared = 0;
+        for &(position, normal) in west.iter().filter(|(position, _)| position.x == border) {
+            let local = position - Vec3::X * CHUNK_WIDTH as f32;
+            for &(_, other) in east.iter().filter(|(other, _)| *other == local) {
+                assert!(normal.angle_between(other) < 1e-5, "{position}: {normal} vs {other}");
+                shared += 1;
+            }
+        }
+
+        assert!(shared > 0);
     }
 
     #[test]

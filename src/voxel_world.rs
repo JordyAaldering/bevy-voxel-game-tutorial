@@ -429,7 +429,8 @@ impl VoxelWorld {
             }
         }
 
-        // The edit can also change the light of every chunk that is close enough
+        // The edit can also change the light of every chunk that is close enough. That reach also covers
+        // the smooth lighting normals of terrain (from chapter 24), which read two voxels into neighbours.
         #[cfg(since23)]
         for (dx, dz) in chunks_lit_through(voxel_pos) {
             let coord = ChunkCoord::new(chunk_pos.x + dx, chunk_pos.z + dz);

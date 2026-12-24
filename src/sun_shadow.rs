@@ -1,5 +1,6 @@
 use crate::sky::ChunkLightMaterial;
 use crate::sky::TimeOfDay;
+use crate::sky::{sun_direction, sun_orbit_normal};
 use crate::voxel_world::ChunkMaterial;
 use crate::{PlacedMesh, Player};
 
@@ -97,6 +98,34 @@ struct SunShadowConfig {
     resolution: u32,
 }
 
+impl SunShadowConfig {
+    /// The width of one shadow-map texel in world units (blocks): the map's footprint divided by its resolution.
+    ///
+    /// The orthographic view is `2 * shadow_distance` wide, so 256 blocks over 2048 texels gives 0.125 blocks. Used to
+    /// snap the sun camera to whole texels ([`snap_to_texels`]); the shader derives the same value from the matrix.
+    fn texel_size(&self) -> f32 {
+        2.0 * self.shadow_distance / self.resolution as f32
+    }
+}
+
+/// How far the sun moves along its orbit between two shadow updates, in degrees.
+///
+/// The sun camera and the shader's sun direction only follow the time of day in steps of this size, so shadow edges
+/// stay put and jump by a small amount now and then instead of crawling every frame. 0.25° (1440 steps per day) moves
+/// the shadow of a caster up to about 28 blocks tall by less than one 0.125-block texel per step around noon (more near
+/// the horizon, where shadows are long). The sky brightness keeps the smooth fraction.
+const SUN_ANGLE_STEP_DEGREES: f32 = 0.25;
+
+/// Rounds a time-of-day fraction to the nearest whole [`SUN_ANGLE_STEP_DEGREES`] of orbit.
+///
+/// Every fraction within half a step of a step centre maps to exactly the same value, so the sun inputs (and with them
+/// the material) change only when a step boundary is crossed. The result may be `1.0` just before midnight, which
+/// [`sun_direction`] wraps to `0.0`. O(1).
+fn quantise_sun_fraction(fraction: f32) -> f32 {
+    let steps_per_day = 360.0 / SUN_ANGLE_STEP_DEGREES;
+    (fraction * steps_per_day).round() / steps_per_day
+}
+
 /// Identifies the camera whose transient depth buffer is copied.
 ///
 /// Layer 1 is the explicit caster layer: chunk meshes join it directly, and
@@ -167,24 +196,47 @@ fn spawn_sun_shadow_view(mut commands: Commands, mut images: ResMut<Assets<Image
         RenderLayers::layer(1),
     ));
 }
-/// Returns the sun's direction away from the player for a time-of-day fraction.
+/// Returns the sun camera's rotation for a time-of-day fraction: looking along the sunlight (towards `-sun_direction`).
 ///
-/// The fraction wraps at one full day. Midnight (`0`) is -Y, noon (`0.5`) is +Y,
-/// and the quarter-day horizon points use +X/-X. Keeping the signed night half
-/// gives the camera a continuous orbit, at O(1) cost.
-fn sun_from_player(fraction: f32) -> Vec3 {
-    let angle = fraction.rem_euclid(1.0) * std::f32::consts::TAU;
-    Vec3::new(angle.sin(), -angle.cos(), 0.0)
+/// The up vector is the orbit normal ([`sun_orbit_normal`]), which is perpendicular to every sun direction, so the
+/// rotation is never singular (noon and midnight included). Depends only on the fraction, so [`snap_to_texels`] can
+/// use it before the camera position is known.
+fn sun_camera_rotation(fraction: f32) -> Quat {
+    Transform::IDENTITY.looking_to(-sun_direction(fraction), sun_orbit_normal()).rotation
 }
 
-/// Builds a sun camera transform one shadow distance from and aimed at `player`.
+/// Snaps `point` to the shadow map's texel grid: right/up components in the camera basis become whole texels and the
+/// component along the sunlight becomes whole blocks.
 ///
-/// The fixed +Z camera up is perpendicular to the x-y orbit, avoiding a
-/// singular rotation at noon and midnight. The existing orthographic near/far
-/// range covers one distance on either side of the target.
-fn sun_camera_transform(player: Vec3, fraction: f32, shadow_distance: f32) -> Transform {
-    let camera = player + shadow_distance * sun_from_player(fraction);
-    Transform::from_translation(camera).looking_at(player, Vec3::Z)
+/// The point is rotated into the camera's frame (`rotation` is the camera rotation), its x (right) and y (up)
+/// coordinates are rounded to multiples of `texel_size`, its z (view direction) coordinate is rounded to a whole block,
+/// and the result is rotated back. Centring the camera on a snapped point makes every texel cover the same world area
+/// from frame to frame, so shadow edges do not crawl while the player walks. Rounding z is harmless: an orthographic
+/// view does not change with distance, only the depth range shifts, by at most half a block (well inside the
+/// ±`shadow_distance` range). It means the camera, and with it the sun matrix, only changes when the player crosses a
+/// texel or a block along the sunlight, so the material is not rewritten every frame. Right/up move by at most half a
+/// texel, z by at most half a block, and snapping an already snapped point changes nothing (up to float rounding). O(1).
+fn snap_to_texels(point: Vec3, rotation: Quat, texel_size: f32) -> Vec3 {
+    let local = rotation.inverse() * point;
+    let snapped = Vec3::new(
+        (local.x / texel_size).round() * texel_size,
+        (local.y / texel_size).round() * texel_size,
+        local.z.round(),
+    );
+    rotation * snapped
+}
+
+/// Builds a sun camera transform one shadow distance from and aimed at `target`.
+///
+/// The camera sits along [`sun_direction`] with [`sun_camera_rotation`]. The existing orthographic near/far range
+/// covers one distance on either side of the target. Callers pass a texel-snapped target ([`snap_to_texels`]) and a
+/// quantised fraction ([`quantise_sun_fraction`]) for a stable shadow map; this function does neither itself.
+fn sun_camera_transform(target: Vec3, fraction: f32, shadow_distance: f32) -> Transform {
+    Transform {
+        translation: target + shadow_distance * sun_direction(fraction),
+        rotation: sun_camera_rotation(fraction),
+        ..Transform::IDENTITY
+    }
 }
 
 /// Moves and rotates the sun view around the player root for the current time.
@@ -193,6 +245,12 @@ fn sun_camera_transform(player: Vec3, fraction: f32, shadow_distance: f32) -> Tr
 /// direction. Running before transform propagation ensures render extraction sees
 /// the complete updated GlobalTransform in the same frame. The orbit also
 /// continues below the horizon at night, matching TimeOfDay's signed sun height.
+/// For a stable shadow map the time of day is quantised ([`quantise_sun_fraction`])
+/// and the camera centre is snapped to whole texels ([`snap_to_texels`]); the same
+/// quantised fraction feeds the sun-direction uniform, so N·L and the map agree.
+/// Because both inputs only change in steps (the centre's component along the
+/// sunlight is rounded to whole blocks), the material is rewritten only when the
+/// player crosses a texel or block or the sun crosses a step, not every frame.
 fn follow_player(
     player: Single<&Transform, With<Player>>,
     mut sun_camera: Single<(&mut Transform, &Projection), (With<SunShadowCamera>, Without<Player>)>,
@@ -202,19 +260,23 @@ fn follow_player(
     chunk_material: Res<ChunkMaterial>,
     mut materials: ResMut<Assets<ChunkLightMaterial>>,
 ) {
+    let fraction = quantise_sun_fraction(time_of_day.fraction);
+    let target = snap_to_texels(player.translation, sun_camera_rotation(fraction), config.texel_size());
     let (camera_transform, camera_projection) = &mut *sun_camera;
-    **camera_transform = sun_camera_transform(player.translation, time_of_day.fraction, config.shadow_distance);
+    **camera_transform = sun_camera_transform(target, fraction, config.shadow_distance);
     let view_projection = sun_view_projection(camera_transform, camera_projection);
+    let sun_direction = sun_direction(fraction);
 
     let Some(material) = materials.get(&chunk_material.0) else {
         return;
     };
-    if !sun_material_inputs_changed(material, &depth_target.handle, view_projection) {
+    if !sun_material_inputs_changed(material, &depth_target.handle, view_projection, sun_direction) {
         return;
     }
     if let Some(mut material) = materials.get_mut(&chunk_material.0) {
         material.extension.sun_depth_texture = Some(depth_target.handle.clone());
         material.extension.sun_view_projection = view_projection;
+        material.extension.sun_direction = sun_direction;
     }
 }
 
@@ -225,16 +287,19 @@ fn sun_view_projection(transform: &Transform, projection: &Projection) -> Mat4 {
     projection.get_clip_from_view() * transform.to_matrix().inverse()
 }
 
-/// Returns whether the sun handle or view-projection matrix requires a material update.
+/// Returns whether the sun handle, view-projection matrix or sun direction requires a material update.
 ///
-/// Exact comparison prevents unnecessary material invalidation while the orbit is unchanged.
+/// Exact comparison prevents unnecessary material invalidation while the orbit is unchanged. The direction is
+/// checked separately from the matrix so a change in one can never leave the shader with a stale other.
 fn sun_material_inputs_changed(
     material: &ChunkLightMaterial,
     depth_handle: &Handle<Image>,
     view_projection: Mat4,
+    sun_direction: Vec3,
 ) -> bool {
     material.extension.sun_depth_texture.as_ref() != Some(depth_handle)
         || material.extension.sun_view_projection != view_projection
+        || material.extension.sun_direction != sun_direction
 }
 
 #[cfg(test)]
@@ -249,17 +314,34 @@ mod tests {
     }
 
     #[test]
-    fn sun_orbit_has_expected_cardinal_directions() {
-        assert_vec3_approx(sun_from_player(0.0), Vec3::NEG_Y);
-        assert_vec3_approx(sun_from_player(0.25), Vec3::X);
-        assert_vec3_approx(sun_from_player(0.5), Vec3::Y);
-        assert_vec3_approx(sun_from_player(0.75), Vec3::NEG_X);
+    fn sun_orbit_has_expected_tilted_directions() {
+        let (sin_tilt, cos_tilt) = 25.0_f32.to_radians().sin_cos();
+        assert_vec3_approx(sun_direction(0.0), Vec3::new(0.0, -cos_tilt, -sin_tilt));
+        assert_vec3_approx(sun_direction(0.25), Vec3::X);
+        assert_vec3_approx(sun_direction(0.5), Vec3::new(0.0, cos_tilt, sin_tilt));
+        assert_vec3_approx(sun_direction(0.75), Vec3::NEG_X);
+    }
+
+    #[test]
+    fn noon_sun_is_not_aligned_with_any_block_face() {
+        let noon = sun_direction(0.5);
+        assert!(noon.y < 0.99, "noon sun must not be straight up");
+        assert!(noon.y > 0.85, "noon sun should still be high");
+    }
+
+    #[test]
+    fn sun_directions_are_unit_and_perpendicular_to_orbit_normal() {
+        for step in 0..16 {
+            let direction = sun_direction(step as f32 / 16.0);
+            assert!((direction.length() - 1.0).abs() <= EPSILON);
+            assert!(direction.dot(sun_orbit_normal()).abs() <= EPSILON);
+        }
     }
 
     #[test]
     fn equivalent_wrapped_fractions_match() {
         for fraction in [-2.0, -1.0, 0.0, 1.0, 2.0] {
-            assert_vec3_approx(sun_from_player(fraction), Vec3::NEG_Y);
+            assert_vec3_approx(sun_direction(fraction), sun_direction(0.0));
         }
     }
 
@@ -270,12 +352,12 @@ mod tests {
 
         for fraction in [0.0, 0.25, 0.5, 0.75] {
             let transform = sun_camera_transform(player, fraction, distance);
-            let direction = sun_from_player(fraction);
+            let direction = sun_direction(fraction);
             assert_vec3_approx(transform.translation, player + distance * direction);
 
             let forward = transform.rotation * Vec3::NEG_Z;
             assert_vec3_approx(forward, -direction);
-            assert_vec3_approx(transform.rotation * Vec3::Y, Vec3::Z);
+            assert_vec3_approx(transform.rotation * Vec3::Y, sun_orbit_normal());
         }
     }
 
@@ -320,6 +402,64 @@ mod tests {
     }
 
     #[test]
+    fn texel_snapping_is_idempotent_and_moves_at_most_half_a_texel() {
+        let texel = 0.125;
+        for fraction in [0.0, 0.3, 0.5, 0.71] {
+            let rotation = sun_camera_rotation(fraction);
+            for point in [
+                Vec3::new(12.34, -3.21, 7.89),
+                Vec3::new(-100.06, 40.5, 333.3),
+                Vec3::ZERO,
+            ] {
+                let snapped = snap_to_texels(point, rotation, texel);
+                let offset = rotation.inverse() * (snapped - point);
+                assert!(offset.x.abs() <= texel * 0.5 + 1e-4 && offset.y.abs() <= texel * 0.5 + 1e-4);
+                assert!(offset.z.abs() <= 0.5 + 1e-4, "view-direction snapping moves at most half a block");
+                let local = rotation.inverse() * snapped;
+                assert!((local.z - local.z.round()).abs() <= 1e-3, "view-direction component is a whole block");
+                assert!((snap_to_texels(snapped, rotation, texel) - snapped).length() <= 1e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn nearby_player_positions_snap_to_the_same_centre() {
+        let rotation = sun_camera_rotation(0.5);
+        let texel = 0.125;
+        let centre = rotation * Vec3::new(10.0 * texel, -4.0 * texel, 3.0);
+        let nudge = rotation * Vec3::new(0.3 * texel, -0.2 * texel, 0.0);
+        assert_vec3_approx(snap_to_texels(centre + nudge, rotation, texel), snap_to_texels(centre, rotation, texel));
+    }
+
+    #[test]
+    fn view_direction_component_rounds_to_whole_blocks() {
+        let rotation = sun_camera_rotation(0.42);
+        let texel = 0.125;
+        let centre = rotation * Vec3::new(8.0 * texel, 2.0 * texel, -37.0);
+        for z in [-0.45, -0.2, 0.0, 0.3, 0.45] {
+            let moved = centre + rotation * Vec3::new(0.0, 0.0, z);
+            assert_vec3_approx(snap_to_texels(moved, rotation, texel), snap_to_texels(centre, rotation, texel));
+        }
+
+        let next_block = centre + rotation * Vec3::new(0.0, 0.0, 0.6);
+        let offset = rotation.inverse() * (snap_to_texels(next_block, rotation, texel) - centre);
+        assert!((offset.z - 1.0).abs() <= 1e-3, "crossing half a block moves the centre by one block, got {offset:?}");
+    }
+
+    #[test]
+    fn quantised_sun_fraction_is_stable_within_a_step() {
+        let step = SUN_ANGLE_STEP_DEGREES / 360.0;
+        let centre = 600.0 * step;
+        let quantised = quantise_sun_fraction(centre);
+        assert!((quantised - centre).abs() <= 1e-6);
+        for offset in [-0.4, -0.1, 0.0, 0.2, 0.45] {
+            assert_eq!(quantise_sun_fraction(centre + offset * step), quantised);
+        }
+        assert!(quantise_sun_fraction(centre + 0.6 * step) > quantised);
+        assert!((quantise_sun_fraction(0.123_456) - 0.123_456).abs() <= step * 0.5 + 1e-6);
+    }
+
+    #[test]
     fn unchanged_sun_inputs_do_not_request_material_update() {
         let handle = Handle::<Image>::default();
         let material = ChunkLightMaterial {
@@ -327,12 +467,14 @@ mod tests {
             extension: ChunkLightExtension {
                 sun_view_projection: Mat4::IDENTITY,
                 sun_depth_texture: Some(handle.clone()),
+                sun_direction: Vec3::Y,
                 ..ChunkLightExtension::default()
             },
         };
 
-        assert!(!sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY));
-        assert!(sun_material_inputs_changed(&material, &handle, Mat4::ZERO));
+        assert!(!sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::Y));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::ZERO, Vec3::Y));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::X));
     }
 
     #[test]

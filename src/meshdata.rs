@@ -140,6 +140,18 @@ impl<'a> MeshData<'a> {
         self.lights.extend([self.light; 3]);
     }
 
+    /// Replaces every vertex normal with `f(position, normal)`, for example to turn the facet normals of
+    /// terrain into smooth lighting normals ([`crate::marching::SolidField::smooth_normal`]).
+    ///
+    /// It runs on the finished vertex data, so texture and UV choice (which use the facet normal) have
+    /// already happened. Positions are mesh-local; one call per vertex, shared vertices included.
+    #[cfg(since24)]
+    pub fn map_normals(&mut self, mut f: impl FnMut(Vec3, Vec3) -> Vec3) {
+        for (normal, &position) in self.normals.iter_mut().zip(&self.vertices) {
+            *normal = f(position, *normal);
+        }
+    }
+
     /// Polygonizes binary terrain samples at voxel centers.
     #[cfg(since19)]
     pub fn add_binary_marching_cube(
