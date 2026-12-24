@@ -30,6 +30,12 @@ var sun_depth_sampler: sampler_comparison;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104)
 var<uniform> sun_direction: vec3<f32>;
 
+@if(SUN_SHADOW_INPUTS)
+/// How strongly shadows apply, 0 to 1, computed from the sun height on the CPU
+/// (`sun_shadow_strength` in sky.rs): fades shadows out between sun heights of about 15 and 3 degrees.
+@group(constants::MATERIAL_BIND_GROUP) @binding(105)
+var<uniform> shadow_strength: f32;
+
 // Brightness lost per light level
 const FALLOFF_PER_LEVEL: f32 = 0.32;
 // Must match `MAX_LIGHT_LEVEL` in light.rs
@@ -40,7 +46,8 @@ const MIN_BRIGHTNESS: f32 = 0.2;
 @if(SUN_SHADOW_INPUTS)
 /// Normal offset in shadow-map texels for a surface seen edge-on by the sun (sine of the angle is 1).
 /// A texel's depth spread over a tilted surface grows with that sine, so the offset scales with it.
-const SUN_SHADOW_SLOPE_BIAS_TEXELS: f32 = 1.5;
+/// 2.5 covers the reach of the 3x3 filter (texel centres up to 2 texels from the lookup) with margin.
+const SUN_SHADOW_SLOPE_BIAS_TEXELS: f32 = 2.5;
 @if(SUN_SHADOW_INPUTS)
 /// Smallest normal offset in texels, used for surfaces facing the sun head-on.
 /// Kept small so shadows stay attached to their casters (no peter-panning).
@@ -58,10 +65,12 @@ const SUN_SHADOW_DEPTH_BIAS: f32 = 0.0002;
 /// near slopes detach from their casters.
 const SUN_SHADOW_TERRACE_OFFSET: f32 = 0.5;
 @if(SUN_SHADOW_INPUTS)
-/// Offset of the four filter taps from the lookup point, in texels along x and y. Each tap blends a 2x2
-/// texel comparison (linear sampler); at half a texel the four together weigh 2x2 to 3x3 texels, weighted
-/// towards the lookup (a quadratic B-spline, so the result is smooth in the lookup position).
-const SUN_SHADOW_TAP_OFFSET_TEXELS: f32 = 0.5;
+/// Spacing of the 3x3 filter taps around the lookup point, in texels. Each tap blends a 2x2 texel
+/// comparison (linear sampler), so the nine together weigh texel centres up to 2 texels away, the nearest
+/// most. That is wide enough that, after the 0.5 threshold, slivers of about 1.5 texels or thinner vanish
+/// and corners round off: the long needles that low-poly outlines throw at a low sun. Features of about
+/// 2.5 texels and wider (a tree trunk) survive. Smaller keeps more detail, larger smooths more.
+const SUN_SHADOW_FILTER_SPACING_TEXELS: f32 = 1.0;
 @if(SUN_SHADOW_INPUTS)
 /// Filtered visibility at which an edge flips from shadow to light.
 const SUN_SHADOW_EDGE_THRESHOLD: f32 = 0.5;
@@ -160,19 +169,23 @@ fn shadow_coords(world_position: vec3<f32>, unit_normal: vec3<f32>, normal_bias:
 }
 
 @if(SUN_SHADOW_INPUTS)
-/// Filtered sun visibility in [0, 1]: the mean of four comparison taps at ±`SUN_SHADOW_TAP_OFFSET_TEXELS`
-/// diagonally around `shadow_uv`. The linear comparison sampler blends each tap's 2x2 texel results, so
-/// the four together weigh 2x2 to 3x3 texels, weighted towards the lookup (a quadratic B-spline), so the
-/// value varies smoothly with the lookup position instead of jumping per texel. Uses the `Level` variant (no implicit derivatives), so it is valid in any control
-/// flow. Taps past the map border stay on the border texels (`ClampToEdge`); receivers outside the frustum
-/// are rejected by the caller. Costs four filtered comparison samples.
+/// Filtered sun visibility in [0, 1]: the mean of a 3x3 grid of comparison taps,
+/// `SUN_SHADOW_FILTER_SPACING_TEXELS` apart, around `shadow_uv`. The linear comparison sampler blends each
+/// tap's 2x2 texel results, so together they weigh texel centres up to 2 texels away, the nearest most, and
+/// the value varies smoothly with the lookup position instead of jumping per texel. Uses the `Level`
+/// variant (no implicit derivatives), so it is valid in any control flow. Taps past the map border stay on
+/// the border texels (`ClampToEdge`); receivers outside the frustum are rejected by the caller.
+/// Costs nine filtered comparison samples.
 fn filtered_sun_visibility(shadow_uv: vec2<f32>, shadow_depth: f32) -> f32 {
-    let texel = SUN_SHADOW_TAP_OFFSET_TEXELS / vec2<f32>(textureDimensions(sun_depth_texture));
-    let a = textureSampleCompareLevel(sun_depth_texture, sun_depth_sampler, shadow_uv + vec2(-texel.x, -texel.y), shadow_depth);
-    let b = textureSampleCompareLevel(sun_depth_texture, sun_depth_sampler, shadow_uv + vec2(texel.x, -texel.y), shadow_depth);
-    let c = textureSampleCompareLevel(sun_depth_texture, sun_depth_sampler, shadow_uv + vec2(-texel.x, texel.y), shadow_depth);
-    let d = textureSampleCompareLevel(sun_depth_texture, sun_depth_sampler, shadow_uv + vec2(texel.x, texel.y), shadow_depth);
-    return 0.25 * (a + b + c + d);
+    let step = SUN_SHADOW_FILTER_SPACING_TEXELS / vec2<f32>(textureDimensions(sun_depth_texture));
+    var sum = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let uv = shadow_uv + vec2(f32(x), f32(y)) * step;
+            sum += textureSampleCompareLevel(sun_depth_texture, sun_depth_sampler, uv, shadow_depth);
+        }
+    }
+    return sum / 9.0;
 }
 
 @if(SUN_SHADOW_INPUTS)
@@ -202,8 +215,9 @@ fn thresholded_sun_visibility(filtered: f32) -> f32 {
 /// The edge threshold takes `fwidth`, so there are no early returns: every fragment samples and the N·L
 /// and frustum gates are applied afterwards with `select`. Frustum-rejected lookups never reach the result,
 /// so clamped edge texels cannot create distant shadows. Call it in uniform control flow (at the top of
-/// `fragment`, before anything that can `discard`). Costs one matrix projection and four filtered
+/// `fragment`, before anything that can `discard`). Costs one matrix projection and nine filtered
 /// comparison samples per fragment, back faces included.
+/// Near the horizon the whole result fades to 1 by `shadow_strength`.
 fn sun_shadow_visibility(world_position: vec3<f32>, world_normal: vec3<f32>, facet: vec3<f32>) -> f32 {
     let unit_normal = normalize(world_normal);
     let n_dot_l = dot(unit_normal, sun_direction);
@@ -211,7 +225,8 @@ fn sun_shadow_visibility(world_position: vec3<f32>, world_normal: vec3<f32>, fac
     let coords = shadow_coords(world_position, unit_normal, normal_bias);
     let visibility = thresholded_sun_visibility(filtered_sun_visibility(coords.xy, coords.z));
     let in_frustum = select(1.0, visibility, coords.w != 0.0);
-    return select(0.0, in_frustum, n_dot_l > 0.0);
+    let shadowed = select(0.0, in_frustum, n_dot_l > 0.0);
+    return mix(1.0, shadowed, shadow_strength);
 }
 
 // The baked light replaces Bevy's lighting, so there is no sun to tell faces apart.

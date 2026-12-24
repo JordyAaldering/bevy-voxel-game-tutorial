@@ -71,11 +71,17 @@ pub struct ChunkLightExtension {
     ///
     /// Set together with `sun_view_projection` from the same time-of-day value, so the shader's N·L test and the
     /// shadow map always agree. Surfaces facing away from it (N·L <= 0) are shadowed without a depth comparison,
-    /// which removes the acne a grazing depth test causes on slopes. Below the horizon it points downwards; the
-    /// sky light is zero then anyway.
+    /// which removes the acne a grazing depth test causes on slopes. Below the horizon it points downwards;
+    /// `shadow_strength` is zero then anyway.
     #[cfg(since24)]
     #[uniform(104)]
     pub sun_direction: Vec3,
+    /// How strongly sun shadows apply, from 0 (none) to 1 (full): [`sun_shadow_strength`] of the same time of day.
+    ///
+    /// The shader returns `mix(1.0, shadowed, shadow_strength)`, so shadows fade out towards the horizon.
+    #[cfg(since24)]
+    #[uniform(105)]
+    pub shadow_strength: f32,
 }
 
 impl Default for ChunkLightExtension {
@@ -88,6 +94,8 @@ impl Default for ChunkLightExtension {
             sun_depth_texture: None,
             #[cfg(since24)]
             sun_direction: Vec3::Y,
+            #[cfg(since24)]
+            shadow_strength: 1.0,
         }
     }
 }
@@ -132,8 +140,8 @@ impl TimeOfDay {
     /// The brightness of the sky, with a smooth transition around sunrise and sunset.
     ///
     /// From chapter 24 the height is the y of the tilted [`sun_direction`], so the sky darkens exactly when the
-    /// shadow-casting sun sets. The tilt scales the height by `cos(SUN_ORBIT_TILT)` but keeps sunrise and sunset at
-    /// the same fractions (0.25 and 0.75).
+    /// shadow-casting sun sets; shadows fade out before that ([`sun_shadow_strength`]). The tilt scales the height by
+    /// `cos(SUN_ORBIT_TILT)` but keeps sunrise and sunset at the same fractions (0.25 and 0.75).
     pub fn sun_intensity(&self) -> f32 {
         #[cfg(until23)]
         let sun_height = -(self.fraction * std::f32::consts::TAU).cos();
@@ -156,8 +164,9 @@ const SUN_ORBIT_TILT: f32 = 25.0_f32.to_radians();
 /// The fraction wraps at one full day. Untilted, midnight (`0`) is -Y, noon (`0.5`) is +Y and the quarter-day horizon
 /// points are +X/-X; the circle is then rotated by [`SUN_ORBIT_TILT`] around +X, so noon leans towards +Z and midnight
 /// towards -Z. The night half is kept (the sun continues below the horizon) so the shadow camera's orbit stays
-/// continuous. This is the single source of the sun direction: the sun camera, the shader's sun-direction uniform and
-/// the sky brightness all use it. O(1): one sin/cos pair plus a constant rotation.
+/// continuous. This is the single source of the sun direction: the sun camera, the shader's sun-direction uniform,
+/// the sky brightness ([`TimeOfDay::sun_intensity`]) and the shadow fade ([`sun_shadow_strength`]) all use it. O(1):
+/// one sin/cos pair plus a constant rotation.
 #[cfg(since24)]
 pub fn sun_direction(fraction: f32) -> Vec3 {
     let angle = fraction.rem_euclid(1.0) * std::f32::consts::TAU;
@@ -171,6 +180,26 @@ pub fn sun_direction(fraction: f32) -> Vec3 {
 #[cfg(since24)]
 pub fn sun_orbit_normal() -> Vec3 {
     Quat::from_rotation_x(SUN_ORBIT_TILT) * Vec3::Z
+}
+
+/// Sun height (about sin 15°) below which shadows start to fade out (see [`sun_shadow_strength`]).
+#[cfg(since24)]
+const SUN_SHADOW_FADE_START_HEIGHT: f32 = 0.26;
+
+/// Sun height (about sin 3°) at which shadows are gone entirely, also for surfaces facing away from the sun.
+#[cfg(since24)]
+const SUN_SHADOW_FADE_END_HEIGHT: f32 = 0.05;
+
+/// Returns how strongly sun shadows apply, from 0 (none) to 1 (full), for a time-of-day fraction.
+///
+/// A `smoothstep` of the sun height ([`sun_direction`]) from [`SUN_SHADOW_FADE_END_HEIGHT`] to
+/// [`SUN_SHADOW_FADE_START_HEIGHT`]: 0 at night and just above the horizon, 1 from about 15° up, smooth and rising in
+/// between. Near the horizon the sky light is dimming anyway, so dusk and dawn fall back to plain sky light like
+/// chapter 23. Computed on the CPU from the same quantised fraction as the sun camera, so the fade steps together with
+/// the shadow map. The shader blends `mix(1.0, shadowed, strength)`. O(1).
+#[cfg(since24)]
+pub fn sun_shadow_strength(fraction: f32) -> f32 {
+    smoothstep(SUN_SHADOW_FADE_END_HEIGHT, SUN_SHADOW_FADE_START_HEIGHT, sun_direction(fraction).y)
 }
 
 fn smoothstep(min: f32, max: f32, x: f32) -> f32 {

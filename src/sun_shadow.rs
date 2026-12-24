@@ -1,6 +1,6 @@
 use crate::sky::ChunkLightMaterial;
 use crate::sky::TimeOfDay;
-use crate::sky::{sun_direction, sun_orbit_normal};
+use crate::sky::{sun_direction, sun_orbit_normal, sun_shadow_strength};
 use crate::voxel_world::ChunkMaterial;
 use crate::{PlacedMesh, Player};
 
@@ -244,10 +244,12 @@ fn sun_camera_transform(target: Vec3, fraction: f32, shadow_distance: f32) -> Tr
 /// Querying Player rather than PlayerCamera excludes the eye offset and look
 /// direction. Running before transform propagation ensures render extraction sees
 /// the complete updated GlobalTransform in the same frame. The orbit also
-/// continues below the horizon at night, matching TimeOfDay's signed sun height.
+/// continues below the horizon at night, matching TimeOfDay's signed sun height;
+/// a shadow strength of 0 hides the shadows then.
 /// For a stable shadow map the time of day is quantised ([`quantise_sun_fraction`])
 /// and the camera centre is snapped to whole texels ([`snap_to_texels`]); the same
-/// quantised fraction feeds the sun-direction uniform, so N·L and the map agree.
+/// quantised fraction feeds the sun-direction uniform (so N·L and the map agree)
+/// and the shadow-strength uniform.
 /// Because both inputs only change in steps (the centre's component along the
 /// sunlight is rounded to whole blocks), the material is rewritten only when the
 /// player crosses a texel or block or the sun crosses a step, not every frame.
@@ -266,17 +268,19 @@ fn follow_player(
     **camera_transform = sun_camera_transform(target, fraction, config.shadow_distance);
     let view_projection = sun_view_projection(camera_transform, camera_projection);
     let sun_direction = sun_direction(fraction);
+    let shadow_strength = sun_shadow_strength(fraction);
 
     let Some(material) = materials.get(&chunk_material.0) else {
         return;
     };
-    if !sun_material_inputs_changed(material, &depth_target.handle, view_projection, sun_direction) {
+    if !sun_material_inputs_changed(material, &depth_target.handle, view_projection, sun_direction, shadow_strength) {
         return;
     }
     if let Some(mut material) = materials.get_mut(&chunk_material.0) {
         material.extension.sun_depth_texture = Some(depth_target.handle.clone());
         material.extension.sun_view_projection = view_projection;
         material.extension.sun_direction = sun_direction;
+        material.extension.shadow_strength = shadow_strength;
     }
 }
 
@@ -287,19 +291,22 @@ fn sun_view_projection(transform: &Transform, projection: &Projection) -> Mat4 {
     projection.get_clip_from_view() * transform.to_matrix().inverse()
 }
 
-/// Returns whether the sun handle, view-projection matrix or sun direction requires a material update.
+/// Returns whether the sun handle, view-projection matrix, sun direction or shadow strength requires a material
+/// update.
 ///
-/// Exact comparison prevents unnecessary material invalidation while the orbit is unchanged. The direction is
-/// checked separately from the matrix so a change in one can never leave the shader with a stale other.
+/// Exact comparison prevents unnecessary material invalidation while the orbit is unchanged. Each input is checked
+/// separately, so a change in one can never leave the shader with a stale other.
 fn sun_material_inputs_changed(
     material: &ChunkLightMaterial,
     depth_handle: &Handle<Image>,
     view_projection: Mat4,
     sun_direction: Vec3,
+    shadow_strength: f32,
 ) -> bool {
     material.extension.sun_depth_texture.as_ref() != Some(depth_handle)
         || material.extension.sun_view_projection != view_projection
         || material.extension.sun_direction != sun_direction
+        || material.extension.shadow_strength != shadow_strength
 }
 
 #[cfg(test)]
@@ -350,7 +357,7 @@ mod tests {
         let player = Vec3::new(12.0, -3.0, 7.0);
         let distance = 64.0;
 
-        for fraction in [0.0, 0.25, 0.5, 0.75] {
+        for fraction in [0.0, 0.25, 0.4, 0.5, 0.6, 0.75] {
             let transform = sun_camera_transform(player, fraction, distance);
             let direction = sun_direction(fraction);
             assert_vec3_approx(transform.translation, player + distance * direction);
@@ -358,6 +365,38 @@ mod tests {
             let forward = transform.rotation * Vec3::NEG_Z;
             assert_vec3_approx(forward, -direction);
             assert_vec3_approx(transform.rotation * Vec3::Y, sun_orbit_normal());
+        }
+    }
+
+    #[test]
+    fn sun_camera_rotation_is_finite_and_follows_the_sun_for_all_fractions() {
+        for step in 0..720 {
+            let fraction = step as f32 / 720.0;
+            let rotation = sun_camera_rotation(fraction);
+            assert!(rotation.is_finite(), "finite rotation at {fraction}");
+            assert!((rotation.length() - 1.0).abs() <= EPSILON);
+            assert_vec3_approx(rotation * Vec3::NEG_Z, -sun_direction(fraction));
+        }
+    }
+
+    #[test]
+    fn shadow_strength_fades_with_the_real_sun_height() {
+        assert_eq!(sun_shadow_strength(0.0), 0.0, "midnight");
+        assert_eq!(sun_shadow_strength(0.25), 0.0, "sunrise");
+        assert_eq!(sun_shadow_strength(0.5), 1.0, "noon");
+        let mut previous = 0.0;
+        for step in 0..=250 {
+            // Sunrise (0.25) to noon (0.5)
+            let fraction = 0.25 + step as f32 / 1000.0;
+            let strength = sun_shadow_strength(fraction);
+            assert!(strength >= previous, "monotonic at {fraction}");
+            if sun_direction(fraction).y <= 0.0 {
+                assert_eq!(strength, 0.0);
+            }
+            if sun_direction(fraction).y >= 15.0_f32.to_radians().sin() + 0.01 {
+                assert_eq!(strength, 1.0, "full above 15 degrees at {fraction}");
+            }
+            previous = strength;
         }
     }
 
@@ -472,9 +511,10 @@ mod tests {
             },
         };
 
-        assert!(!sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::Y));
-        assert!(sun_material_inputs_changed(&material, &handle, Mat4::ZERO, Vec3::Y));
-        assert!(sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::X));
+        assert!(!sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::Y, 1.0));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::ZERO, Vec3::Y, 1.0));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::X, 1.0));
+        assert!(sun_material_inputs_changed(&material, &handle, Mat4::IDENTITY, Vec3::Y, 0.5));
     }
 
     #[test]

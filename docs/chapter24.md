@@ -1,5 +1,7 @@
 # Shadows
 
+![](img/chapter24.gif)
+
 In the previous chapter, we replaced Bevy's lighting with our own voxel lighting, and lost shadows along the way.
 Sky light already darkens caves and the ground under overhangs, but it's the same all day, and it doesn't know where the sun is.
 I want the voxel terrain and the marching-cubes terrain to cast shadows based on the time of day, the direction of the sunlight.
@@ -178,7 +180,7 @@ If you prefer softer shading, you can multiply the sky light by $N \cdot L$ inst
 The normal bias of $0.3$ blocks is the same for every surface, but how much a surface needs depends on how the light hits it.
 For a surface facing the sun, the depth hardly changes within one texel of the shadow map; at a grazing angle, one texel covers a large range of depths.
 So scale the offset by the sine of the angle between the normal and the sunlight, $\sqrt{1 - (N \cdot L)^2}$, and by the size of one shadow-map texel in the world, $2 \cdot 128 / 2048 = 0.125$ blocks.
-I use $1.5$ texels times the sine, but never less than $0.2$ texels, so surfaces facing the sun get almost no offset and tree shadows stay attached to their trunks.
+I use $1.5$ texels times the sine (later $2.5$, see "Sharp edges"), but never less than $0.2$ texels, so surfaces facing the sun get almost no offset and tree shadows stay attached to their trunks.
 
 You can work out the texel size in the shader, from the sun matrix and `textureDimensions`, so it follows the plugin's settings without another binding.
 The depth bias stays as it was.
@@ -237,8 +239,8 @@ The staircase then turns into a very distinct sawtooth.
 ![](img/chapter24-sawtooth.png)
 
 The trick is to keep the blur, and then cut it off.
-Go back to `Linear` filtering and the four samples, half a texel from the lookup in both directions, and average them.
-Together, they blend the comparisons of the texels around the lookup, up to one and a half texels away, with the nearest weighing most.
+Go back to `Linear` filtering, and take a 3×3 grid of samples, one texel apart, around the lookup, and average them.
+Together, they blend the comparisons of the texels up to two texels away, with the nearest weighing most.
 That gives a soft ramp where the shadow map changes from lit to shadowed.
 Now treat everything above 0.5 as lit, and everything below as shadowed.
 The 0.5 line through a blurred staircase doesn't follow the steps, but runs smoothly between them, so a shadow edge at an angle becomes an almost straight line.
@@ -256,11 +258,34 @@ let edge = smoothstep(0.5 - h, 0.5 + h, visibility);
 The GPU computes it by comparing neighbouring pixels, so WGSL only allows it where all neighbouring pixels run the same code: in _uniform control flow_, not inside an `if` or after an early `return`.
 So do the shadow lookup at the top of the fragment shader, for every fragment.
 That means no early `return` for surfaces facing away from the sun or outside the sun view any more: compute everything, and pick the result with `select` at the end.
-Surfaces facing away from the sun now also pay for the four samples, but that's cheap.
+Surfaces facing away from the sun now also pay for the nine samples, but that's still cheap.
 
 Without the snapping from the previous section, the edges would still visibly crawl, which is why the two go together.
 At a very low sun, one texel still covers a long stretch of ground, so fine detail of whatever casts the shadow gets lost; the cut-off makes that look like rounded blobs rather than teeth.
 If you want more detail, double the resolution to 4096 (four times the memory), or reduce the shadow distance.
+
+How wide should the filter be?
+I started with four samples half a texel apart, which removes the stairs.
+But at a low sun, the outlines of our low-poly terrain throw long, thin needles and wedges, and those survive a narrow filter.
+With the samples one texel apart, anything thinner than about one and a half texels disappears after the cut-off, and corners get rounded, while a tree trunk of about two and a half texels still casts its shadow.
+The wider filter also reaches further, so raise the slope-scaled normal bias to match: I use 2.5 texels instead of 1.5.
+
+### Dusk and dawn
+
+Close to the horizon, every one-block step throws a shadow many blocks long.
+The zigzag outline of a marching-cubes terrace edge, about half a block, gets stretched along the light by $1 / \sin(\text{sun height})$, ten times at 6°, into long spikes.
+That's the true shape of the terrain, so no filter can remove it without also removing tree trunks.
+
+There's also a bigger problem: as soon as the sun sets, every upward surface faces away from it, so $N \cdot L$ makes the land completely dark, while the sky light from the previous chapter is still at a third of its strength.
+
+So fade the shadows out near the horizon: fully there above a sun height of about 15°, gone below about 3°.
+I compute this _shadow strength_ on the CPU, with a `smoothstep` between $\sin(3°)$ and $\sin(15°)$ of the sun's height (the y component of its direction), and pass it to the material as another uniform, next to the sun direction.
+In the shader, mix the visibility towards 1 by that strength.
+Below 3°, there are no sun shadows left: the lighting is just the sky light, like in chapter 23, which also fades out at night.
+
+> I also tried to get rid of the spikes with a separate "shadow sun" that never goes lower than 20°, so shadows stop getting longer.
+> It did remove the spikes, but also the long shadows that hills throw across the land in the late afternoon, which are some of the nicest shadows of the day.
+> So I accept a few spikes just before the fade.
 
 ### The shadow terminator
 
