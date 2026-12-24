@@ -139,7 +139,10 @@ It's a `DebugShaderSettings` resource with a mode, `Normal` or `SunDepth`, that 
 In `SunDepth` mode, a full-screen post-process pass draws the shadow map over the player camera's image.
 See the [post-processing example](https://bevy.org/examples/shaders/custom-post-processing/) for how to set up such a pass.
 
-## Still to do
+## Artefacts
 
-The shadows need tuning: the shadow distance, the resolution of the shadow map, the biases, and the filtering.
-The goal is stable shadows that don't flicker when the player moves, without rendering more of the world than necessary.
+The shading does not quite look right yet.
+
+![](chapter24-artefacts1.png)
+
+![](chapter24-artefacts2.png)
