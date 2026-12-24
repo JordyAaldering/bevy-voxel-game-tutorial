@@ -17,9 +17,11 @@ It doesn't need to be perfect, but a blocky shadow for a tree would look bad: it
 The classic technique for this is [_shadow mapping_](https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping), which is also what Bevy uses for its own lights.
 The idea is simple:
 
-1. Render the scene from the light's point of view, but only keep the depth: how far the nearest surface is from the light, for every pixel.
+1.
+Render the scene from the light's point of view, but only keep the depth: how far the nearest surface is from the light, for every pixel.
    This is the _shadow map_.
-2. When drawing the scene normally, compute for every pixel where it would be in the light's view, and compare its depth with the shadow map.
+2.
+When drawing the scene normally, compute for every pixel where it would be in the light's view, and compare its depth with the shadow map.
    If the shadow map has something closer to the light, something is between this pixel and the sun, so it's in shadow.
 
 Because the shadow map is just a render of the actual meshes, a tree's shadow has the shape of the tree's actual canopy, without us projecting any geometry onto the terrain.
@@ -98,10 +100,14 @@ The material is created before the sun camera exists, so start with a 1 by 1 pla
 
 In the fragment shader:
 
-1. Move the fragment's world position a little along its normal, and multiply it by the sun matrix.
-2. Convert the result to texture coordinates, and the depth in the sun view.
-3. If it's outside the sun view, it's further away than the shadow distance, so treat it as fully lit.
-4. Otherwise, compare its depth with the shadow map using `textureSampleCompare`.
+1.
+Move the fragment's world position a little along its normal, and multiply it by the sun matrix.
+2.
+Convert the result to texture coordinates, and the depth in the sun view.
+3.
+If it's outside the sun view, it's further away than the shadow distance, so treat it as fully lit.
+4.
+Otherwise, compare its depth with the shadow map using `textureSampleCompare`.
 
 A comparison sampler doesn't return the stored depth, but whether the comparison passes, as 0 or 1.
 Better still, with linear filtering the GPU compares four neighbouring texels and blends the results, which softens the edges of shadows for free.
@@ -147,11 +153,15 @@ The shading does not quite look right yet.
 
 ![](img/chapter24-artefacts2.png)
 
-### 1. Artefacts on slopes: the shader has no N·L term
+### Artefacts on slopes: the shader has no N·L term
 
-At the moment the shadow map alone decides whether a surface is lit. When the light runs almost along a slope, the depth comparison becomes unstable: tiny depth differences decide the result, so neighbouring triangles flip between lit and shadowed. That's the sawtooth pattern on the mountain in your screenshots. A constant bias can't fix it, because the error grows without limit as the angle gets flatter.
+At the moment the shadow map alone decides whether a surface is lit.
+When the light runs almost along a slope, the depth comparison becomes unstable: tiny depth differences decide the result, so neighbouring triangles flip between lit and shadowed.
+That's the sawtooth pattern on the mountain in the screenshots.
+A constant bias can't fix it, because the error grows without limit as the angle gets flatter.
 
-The usual fix is to stop asking the shadow map about surfaces whose angle already answers the question. A surface facing away from the sun is in shadow, whatever the map says:
+The usual fix is to stop asking the shadow map about surfaces whose angle already answers the question.
+A surface facing away from the sun is in shadow, whatever the map says:
 
 ```wgsl
 let n_dot_l = dot(normalize(in.world_normal), sun_dir);
@@ -160,28 +170,40 @@ let facing = step(0.0, n_dot_l);           // hard edge
 shadow_visibility = facing * sun_shadow_visibility(...);
 ```
 
-The shadow map then only has to handle surfaces that face the sun, where it's reliable. Grazing triangles switch cleanly at a sharp line along the terrain's shape, which suits a low-poly look. `sun_dir` can be a new uniform, or you can read it from the matrix you already pass in: for an orthographic projection it's `normalize(vec3(m[0][2], m[1][2], m[2][2]))`.
+The shadow map then only has to handle surfaces that face the sun, where it's reliable.
+Grazing triangles switch cleanly at a sharp line along the terrain's shape, which suits a low-poly look.
+`sun_dir` can be a new uniform, or you can read it from the matrix you already pass in: for an orthographic projection it's `normalize(vec3(m[0][2], m[1][2], m[2][2]))`.
 
-### 2. The bias doesn't adapt to the angle
+### The bias doesn't adapt to the angle
 
-`SUN_SHADOW_NORMAL_BIAS = 0.3` is the same for every surface. The usual approach is to scale it by the texel size (2·128/2048 = 0.125 blocks) and by `sqrt(1 - n_dot_l²)`, which is the sine of the angle between the surface normal and the sun. Surfaces facing the sun then get almost no offset, so tree shadows stay attached to the trunk. Grazing surfaces get more offset, but fix 1 already removes most of those.
+`SUN_SHADOW_NORMAL_BIAS = 0.3` is the same for every surface.
+The usual approach is to scale it by the texel size (2·128/2048 = 0.125 blocks) and by `sqrt(1 - n_dot_l²)`, which is the sine of the angle between the surface normal and the sun.
+Surfaces facing the sun then get almost no offset, so tree shadows stay attached to the trunk.
+Grazing surfaces get more offset, but fix 1 already removes most of those.
 
-### 3. The sun moves exactly through the block axes
+### The sun moves exactly through the block axes
 
-`sun_from_player` keeps the sun in the x-y plane, passing straight overhead. At noon every vertical wall is lit at exactly 90° (the worst case), and at sunrise and sunset every floor is. Tilting the orbit by about 20–30° around X means it never lines up with block faces. Minecraft shader packs offer this as a "sun path rotation" setting for the same reason, and it also gives more interesting shadows.
+`sun_from_player` keeps the sun in the x-y plane, passing straight overhead.
+At noon every vertical wall is lit at exactly 90° (the worst case), and at sunrise and sunset every floor is.
+Tilting the orbit by about 20–30° around X means it never lines up with block faces.
+Minecraft shader packs offer this as a "sun path rotation" setting for the same reason, and it also gives more interesting shadows.
 
-### 4. Wobbly edges: the shadow map shifts every frame
+### Wobbly edges: the shadow map shifts every frame
 
-- **Moving.** `follow_player` puts the sun camera at the player's exact position, so the shadow map grid shifts by part of a texel every frame and every edge crawls. Rounding the camera position to whole texels in light space (multiples of 0.125 blocks along the camera's right and up axes) makes shadows stay still while you walk. This is the standard "stable shadow map" technique.
-- **Time of day.** The sun's angle also changes a little every frame, which causes the same crawl. Updating the angle in small steps (for example every few seconds, or every 0.25°) makes shadows jump occasionally instead of crawling constantly. For a stylised look this usually looks better.
+- **Moving.** `follow_player` puts the sun camera at the player's exact position, so the shadow map grid shifts by part of a texel every frame and every edge crawls.
+  Rounding the camera position to whole texels in light space (multiples of 0.125 blocks along the camera's right and up axes) makes shadows stay still while you walk.
+  This is the standard "stable shadow map" technique.
+- **Time of day.** The sun's angle also changes a little every frame, which causes the same crawl.
+  Updating the angle in small steps (for example every few seconds, or every 0.25°) makes shadows jump occasionally instead of crawling constantly.
+  For a stylized look this usually looks better.
 
-### 5. Soft edges: the filtering blurs them
+### Soft edges: the filtering blurs them
 
-`sample_sun_visibility` takes four bilinear 2×2 comparisons spaced 0.75 texels apart, so each edge blurs over about 3 texels (around 0.35 blocks). For sharp lines:
+`sample_sun_visibility` takes four bilinear 2×2 comparisons spaced 0.75 texels apart, so each edge blurs over about 3 texels (around 0.35 blocks).
+For sharp lines:
 
 - Use a single `textureSampleCompare` tap.
 - Set `mag_filter`/`min_filter` to `Nearest` in `sun_depth_image` for fully hard edges.
 
-Without fix 4 this turns the blur into crawling stair-steps, so do them together. If 1/8-block steps look too coarse, use 4096 or shrink `shadow_distance`.
-
-**Optional extra:** to make the stair-steps match the block textures' pixels exactly, snap the world position you look up to the texture's texel grid (e.g. 1/16 block) before the lookup. On marching-cubes slopes that's fiddly, so I'd only try it after the rest.
+Without fix 4 this turns the blur into crawling stair-steps, so do them together.
+If 1/8-block steps look too coarse, use 4096 or shrink `shadow_distance`.
