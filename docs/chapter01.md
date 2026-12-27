@@ -9,6 +9,11 @@ Besides the settings recommended by Bevy, you should enable dynamic linking.
 You do that by enabling the `dynamic_linking` feature of the `bevy` dependency in `Cargo.toml`, or by running with `cargo run --features bevy/dynamic_linking`.
 It only speeds up development builds; leave it off when building a release for other people, because otherwise the game needs the Bevy library next to it.
 
+> If compiling still takes too long, you can go a step further with nightly Rust; this is optional, because all code in these chapters also works on stable.
+> Add a `rust-toolchain.toml` file with `channel = "nightly"` under `[toolchain]`.
+> Then copy the settings for your system from Bevy's [`config_fast_builds.toml`](https://github.com/bevyengine/bevy/blob/main/.cargo/config_fast_builds.toml) to `.cargo/config.toml`, and uncomment the nightly flags of your system; the file explains what each of them does.
+> You can also leave out most of the debug info, so there's less to link: with `debug = "line-tables-only"` under `[profile.dev]` in `Cargo.toml`, you still get line numbers in backtraces.
+
 ## The gameplay loop
 
 Bevy uses _schedules_ to determine when systems run.
