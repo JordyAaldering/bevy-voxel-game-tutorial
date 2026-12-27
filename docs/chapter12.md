@@ -17,6 +17,7 @@ Bevy 0.20 added a [pan-orbit camera](https://bevy.org/news/bevy-0-20/#pan-orbit-
 ## Making an editor
 
 I put everything in an `EditorPlugin`, which replaces the `EguiPlugin` and `WorldInspectorPlugin` we added in chapter 2.
+Let it add the `EguiPlugin` itself, and the `DefaultInspectorConfigPlugin`, which the `WorldInspectorPlugin` did for us until now; without that one, the inspector can't edit numbers and checkboxes.
 The editor has five tabs:
 
 - _Game_: what the player camera sees.
@@ -36,9 +37,14 @@ How do we get the game view _inside_ a tab?
 Rather than rendering the camera to the window, we render it to an image, and show that image in the tab.
 
 1. Create an image with `Image::new_target_texture`, add it to `Assets<Image>`, and register it with egui's `EguiUserTextures` to get an egui texture id.
+   Do this in `PreStartup`, so the image exists before the player is spawned.
 2. Set the camera's `RenderTarget` to that image.
+   The player camera is spawned by another plugin, so I do this in an [_observer_](https://docs.rs/bevy/latest/bevy/ecs/observer/index.html): a system that runs when something happens, rather than every frame.
+   Its first argument is `On<Add<PlayerCamera>>`, so it runs whenever an entity gets a `PlayerCamera`, no matter when that is.
+   Add it to the app with `add_observer`, and insert the `RenderTarget` on the entity that the event is about: `camera.entity`, if you call that argument `camera`.
 3. In the tab, draw the image with the texture id, filling the available space.
 4. Every frame, resize the image to the size of the tab, multiplied by the window's scale factor.
+   Do this after egui has drawn the tabs and before Bevy updates its cameras (`CameraUpdateSystems`), so the image always has the size of the current frame.
    If the tab isn't visible, deactivate its camera (`camera.is_active = false`), so we don't render something nobody sees.
 
 There's one catch: egui itself also needs a camera.
@@ -51,11 +57,16 @@ Give it a higher camera `order`, so it is drawn last.
 Previously, the game captured the cursor whenever you clicked outside an egui window.
 Now the whole window is egui, so that no longer works.
 Instead, the game should only capture the cursor when you click inside the game tab, and release it when another tab becomes active.
+Do that in the same way as for Escape: ask for `GameState::Paused`, which also frees the cursor.
+Only do this if the cursor is captured, otherwise the game would already be paused at the start, before you've clicked any tab.
+To click another tab you first need a free cursor, so the game will usually be paused while you use the rest of the editor.
+The editor itself doesn't depend on the state, so all tabs keep working.
 
 I keep this in a `GameViewport` resource, which knows whether the game runs in a plain window or in an editor tab, and in that case the tab's rectangle and whether it was the last clicked tab.
 A `GameCursor` resource maps the window's cursor position into the game view, or gives `None` if the cursor is outside it.
 That's useful for anything that needs to know where in the game view the mouse is, rather than where in the window.
-The player's input systems now only run when the cursor is captured _and_ the game view is active.
+The player's input now only counts when the cursor is captured _and_ the game view is active.
+Change the condition of the system that resets the movement input as well, so it still runs exactly when the others don't.
 
 ### The editor camera
 

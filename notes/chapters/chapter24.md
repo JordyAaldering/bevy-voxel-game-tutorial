@@ -21,3 +21,8 @@ Brief record of what was built and why, in order. Input for writing mode; not th
 - Shadow tuning after in-game screenshots: 3x3 filter taps one texel apart (removes needles from low-poly outlines at a low sun), slope bias 2.5 texels, and shadows fade out between sun heights sin 15° and sin 3°, so twilight matches the sky light instead of going dark at sunset.
 - The dusk/dawn fade moved from the shader to the CPU: a `shadow_strength` uniform (binding 105) is a smoothstep of the quantised sun height from sin 3° to sin 15° (`sky::sun_shadow_strength`), applied as `mix(1.0, shadowed, shadow_strength)`.
 - Tried a "shadow sun" whose height was clamped to at least sin 20° against the dusk spikes of terrace outlines; removed again because it also removed the long terrain shadows of the late afternoon (at 5–15° a hill throws a shadow 4–11× its height, the clamp limited that to about 2.7×). Shadows use the real sun again.
+- `Cargo.toml` now says why `bevy-inspector-egui`, `egui_dock` and `wgpu` must match Bevy's versions (applies to all chapters); `wgpu` stays a direct dependency because Bevy doesn't re-export `DeviceType`.
+- The sun functions moved to `sky/sun.rs`, and the smooth lighting normals to `marching/smooth_normals.rs`, so each has one
+  gate on its `mod` line (retroactive, task `fewer-cfg-gates`).
+- `SunShadowCaster` is removed: only its tests used it. The sync system now only looks at new `Mesh3d` entities below a
+  `PlacedMesh` (task `decisions`).

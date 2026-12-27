@@ -5,8 +5,17 @@
 //! Light loses one level per voxel it travels, so a chunk can only be lit by sources at most
 //! [`PAD`] voxels away. The flood fill therefore covers the chunk plus [`PAD`] voxels on each
 //! horizontal side, which is exactly 64 voxels wide.
+//!
+//! Computing the light is a phase of the chunk generation (`voxel_world/generation.rs`). The `material` submodule
+//! renders the result, and [`LightPlugin`] registers that material.
 
-use crate::*;
+mod material;
+mod plugin;
+
+pub use material::*;
+pub use plugin::LightPlugin;
+
+use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, ChunkData, ChunkGenerationPhase, ChunkNeighbors, VoxelCoord, VoxelTypeItem};
 
 use std::{
     collections::BTreeMap,
@@ -18,7 +27,7 @@ use bevy::prelude::*;
 pub type LightLevel = u8;
 
 /// The light level of a source at full strength; each voxel the light travels costs one level.
-pub const MAX_LIGHT_LEVEL: usize = 17;
+const MAX_LIGHT_LEVEL: usize = 17;
 /// How far outside the chunk a light source can be while still lighting the chunk.
 const PAD: usize = MAX_LIGHT_LEVEL - 1;
 /// The width of the area the flood fill covers.
@@ -46,11 +55,11 @@ impl ChunkLight {
         }
     }
 
-    pub fn block(&self, pos: VoxelCoord) -> LightLevel {
+    fn block(&self, pos: VoxelCoord) -> LightLevel {
         self.block[pos.index()]
     }
 
-    pub fn sky(&self, pos: VoxelCoord) -> LightLevel {
+    fn sky(&self, pos: VoxelCoord) -> LightLevel {
         self.sky[pos.index()]
     }
 }
@@ -401,6 +410,81 @@ mod tests {
         assert_eq!(sky[LightMap::row(0, 4)] & 1 << 3, 0);
         // Neighbouring columns are not affected
         assert_ne!(sky[LightMap::row(0, 4)] & 1 << 4, 0);
+    }
+
+    #[test]
+    fn a_light_map_keeps_every_voxel_apart() {
+        let last = (SIDE - 1, CHUNK_HEIGHT - 1, SIDE - 1);
+        // The corners, and the voxels before and after the end of a row
+        let voxels = [
+            (0, 0, 0),
+            (SIDE - 1, 0, 0),
+            (0, 1, 0),
+            (0, 0, 1),
+            (SIDE - 1, 0, SIDE - 1),
+            last,
+        ];
+        for (x, y, z) in voxels {
+            let map = point(x, y, z);
+            assert_eq!(map.iter().map(|row| row.count_ones()).sum::<u32>(), 1);
+            assert_eq!(map[LightMap::row(y, z)], 1 << x);
+        }
+
+        let mut union = LightMap::empty();
+        for (x, y, z) in voxels {
+            union.union_with(&point(x, y, z));
+            // Adding the same light twice changes nothing
+            union.union_with(&point(x, y, z));
+        }
+        assert_eq!(union.iter().map(|row| row.count_ones()).sum::<u32>(), voxels.len() as u32);
+        assert!(voxels.iter().all(|&(x, y, z)| union[LightMap::row(y, z)] & 1 << x != 0));
+    }
+
+    /// The rows of one z are stored from bottom to top, directly followed by those of the next z. Light at the bottom
+    /// must not continue at the top of the previous z, and light at the top not at the bottom of the next one.
+    #[test]
+    fn light_does_not_wrap_around() {
+        let open = map(|_, _, _| true);
+        let levels = flood(&open, &BTreeMap::from([(17, point(PAD, 0, PAD + 1))]));
+        assert_eq!(at(&levels, 0, 0, 0), 16);
+        assert_eq!(at(&levels, 0, CHUNK_HEIGHT - 1, 0), 0);
+
+        let levels = flood(&open, &BTreeMap::from([(17, point(PAD, CHUNK_HEIGHT - 1, PAD))]));
+        assert_eq!(at(&levels, 0, CHUNK_HEIGHT - 1, 1), 16);
+        assert_eq!(at(&levels, 0, 0, 1), 0);
+    }
+
+    /// The whole path from voxels to light, over the border between chunk (-1, 0) and chunk (0, 0).
+    #[test]
+    fn light_crosses_the_border_between_chunks() {
+        use crate::{BlockType, ChunkCoord, VoxelType};
+        use std::sync::Arc;
+
+        let new_chunk = |x| ChunkData::new(ChunkCoord::new(x, 0), Entity::PLACEHOLDER);
+        let mut west = new_chunk(-1);
+        west[VoxelCoord::new(CHUNK_WIDTH - 1, 5, 8)] = VoxelType::from_block(BlockType::CottonBlue);
+        let mut chunks = bevy::platform::collections::HashMap::from_iter([(ChunkCoord::new(-1, 0), Arc::new(west))]);
+        let mut centre = new_chunk(0);
+        let neighbors = ChunkNeighbors::from(centre.coord, &chunks);
+        let light = ChunkLight::compute(&centre, &neighbors);
+        assert_eq!(light.block(VoxelCoord::new(0, 5, 8)), 16);
+        assert_eq!(light.block(VoxelCoord::new(3, 5, 10)), 11);
+        assert_eq!(light.sky(VoxelCoord::new(0, 0, 0)), 17);
+
+        // Read back from the other side: x = -1 is the last column of the western chunk
+        centre.light = Some(Arc::new(light));
+        let west = Arc::make_mut(chunks.get_mut(&ChunkCoord::new(-1, 0)).unwrap());
+        west.light = Some(Arc::new(ChunkLight::compute(west, &ChunkNeighbors::from(west.coord, &Default::default()))));
+        let neighbors = ChunkNeighbors::from(centre.coord, &chunks);
+        let block_light = |x, y, z| centre.light_at(&neighbors, IVec3::new(x, y, z)).x;
+        assert_eq!(block_light(-1, 5, 8), 1.0);
+        assert_eq!(block_light(-2, 5, 8), 16.0 / 17.0);
+        assert_eq!(block_light(0, 5, 8), 16.0 / 17.0);
+        // Below the world, and in a chunk that isn't there
+        assert_eq!(centre.light_at(&neighbors, IVec3::new(0, -1, 0)), Vec2::ZERO);
+        assert_eq!(centre.light_at(&neighbors, IVec3::new(0, 5, -1)), Vec2::ZERO);
+        // Above the world is sky, also next to the chunk
+        assert_eq!(centre.light_at(&neighbors, IVec3::new(-1, CHUNK_HEIGHT as i32, 0)), Vec2::Y);
     }
 
     #[test]

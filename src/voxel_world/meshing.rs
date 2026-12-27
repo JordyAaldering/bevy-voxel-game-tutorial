@@ -4,7 +4,15 @@
 //! later frame. `VoxelWorldPlugin` registers both systems in `PostUpdate`. Used until chapter 12: from chapter 13 on
 //! the generation pipeline builds the meshes as its last phase, and nothing marks chunks with `NeedsRemesh` any more.
 
-use super::*;
+use super::{VoxelAtlas, VoxelWorld};
+use crate::{Chunk, ChunkNeighbors, NeedsRemesh};
+
+use std::sync::Arc;
+
+use bevy::{
+    prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future},
+};
 
 /// Marker component for a chunk that is currently being meshed on another thread.
 #[derive(Component)]

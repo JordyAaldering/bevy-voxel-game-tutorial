@@ -1,29 +1,19 @@
 #[cfg(since18)]
 mod gpu;
 mod opensimplex2s;
+#[cfg(since17)]
+mod opensimplex2s_3d;
 mod voronoi;
 
 #[cfg(since18)]
-#[allow(unused_imports)]
-pub use gpu::{GpuBackend, GpuPlugin};
+pub use gpu::{GpuBackend, GpuPlugin, NoiseGenerationTask};
 
-use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, ChunkCoord};
+#[cfg(since17)]
+use crate::CHUNK_HEIGHT;
+use crate::{CHUNK_WIDTH, ChunkCoord};
 
 use better_default::Default;
 use bevy::math::Vec2;
-
-/// A pending noise batch. Dropping it abandons the request.
-#[cfg(since18)]
-pub struct NoiseGenerationTask {
-    pub receiver: async_channel::Receiver<Result<Vec<f32>, String>>,
-}
-
-#[cfg(since18)]
-impl NoiseGenerationTask {
-    pub async fn result(self) -> Result<Vec<f32>, String> {
-        self.receiver.recv().await.map_err(|error| format!("noise task stopped: {error}"))?
-    }
-}
 
 /// Configuration of noise, independent of seed and size.
 #[derive(Clone, Copy, Default, Debug, serde::Serialize, serde::Deserialize)]
@@ -72,7 +62,6 @@ pub enum NoiseType {
 
 impl NoiseSettings {
     /// Samples a chunk-sized area in row-major order: x + z * CHUNK_WIDTH.
-    #[allow(unused)]
     pub fn area2(&self, seed: i32, coord: ChunkCoord) -> Vec<f32> {
         let chunk_x = coord.x * CHUNK_WIDTH as i32;
         let chunk_z = coord.z * CHUNK_WIDTH as i32;
@@ -88,7 +77,7 @@ impl NoiseSettings {
     }
 
     /// Samples a chunk-sized volume in voxel order: x + CHUNK_WIDTH * (y + CHUNK_HEIGHT * z).
-    #[allow(unused)]
+    #[cfg(since17)]
     pub fn area3(&self, seed: i32, coord: ChunkCoord) -> Vec<f32> {
         let chunk_x = coord.x * CHUNK_WIDTH as i32;
         let chunk_z = coord.z * CHUNK_WIDTH as i32;
@@ -131,6 +120,7 @@ impl NoiseSettings {
         }
     }
 
+    #[cfg(since17)]
     pub fn sample3(&self, seed: i32, x: f32, y: f32, z: f32) -> f32 {
         let x = x + self.offset.x;
         let z = z + self.offset.y;
@@ -165,9 +155,10 @@ impl NoiseType {
         }
     }
 
+    #[cfg(since17)]
     fn sample3(self, seed: i32, x: f32, y: f32, z: f32) -> f32 {
         match self {
-            Self::OpenSimplex2S => opensimplex2s::noise3(seed, x, y, z),
+            Self::OpenSimplex2S => opensimplex2s_3d::noise3(seed, x, y, z),
             Self::Voronoi => voronoi::noise3(seed, x, y, z),
         }
     }

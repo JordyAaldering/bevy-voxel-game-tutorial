@@ -1,17 +1,33 @@
-//! Spawns chunks around the player and retires and despawns the ones that fall out of range.
+//! Spawns chunks around the [`ChunkLoadCentre`] and retires and despawns the ones that fall out of range.
 //!
-//! Introduced in chapter 10 for the infinite world; chapter 19 adds the empty-world variants used by the structure
-//! editor. `VoxelWorldPlugin` registers the loading systems at the start of its `Update` chain; for the empty world it
-//! registers `spawn_empty_world_chunks` in `Startup` and only `spawn_empty_chunks_around_player` in `Update` (empty
+//! Introduced in chapter 10 for the infinite world; chapter 21 adds the empty-world variants used by the structure
+//! editor. `VoxelWorldPlugin` registers the loading systems in `ChunkSystems::Load`; for the empty world it
+//! registers `spawn_empty_world_chunks` in `Startup` and only `spawn_empty_chunks_around_centre` in `Update` (empty
 //! chunks are never retired or despawned).
 
 use super::load_radius::{chunk_is_in_despawn_radius, chunk_is_in_spawn_radius};
-use super::*;
+use super::{ChunkMaterial, VoxelWorld, chunk_load_radius};
+use crate::{Chunk, ChunkCoord, NeedsDespawn};
+#[cfg(until12)]
+use crate::{TerrainConfig, generate_chunk};
 
-#[cfg(since19)]
+use std::sync::Arc;
+
+use bevy::prelude::*;
+
+/// The horizontal position (x and z) that chunks are loaded around, or `None` as long as nobody has set it.
+///
+/// The world only reads it. The player plugin moves it along with the player, in a system that runs before
+/// `ChunkSystems::Load`, so the world doesn't need to know that there is a player. While it is `None` no chunks are
+/// spawned or retired. It has no default position, because the chunks around it would be loaded for nothing when the
+/// player starts somewhere else.
+#[derive(Default, Resource)]
+pub struct ChunkLoadCentre(pub Option<Vec2>);
+
+#[cfg(since21)]
 const EMPTY_WORLD_CHUNK_RADIUS: i32 = 2;
 
-#[cfg(since19)]
+#[cfg(since21)]
 pub(super) fn spawn_empty_world_chunks(
     mut commands: Commands,
     mut world: ResMut<VoxelWorld>,
@@ -28,17 +44,20 @@ pub(super) fn spawn_empty_world_chunks(
     }
 }
 
-#[cfg(since19)]
-pub(super) fn spawn_empty_chunks_around_player(
+#[cfg(since21)]
+pub(super) fn spawn_empty_chunks_around_centre(
     mut commands: Commands,
     mut world: ResMut<VoxelWorld>,
     material: Res<ChunkMaterial>,
-    player: Single<&Transform, With<Player>>,
+    centre: Res<ChunkLoadCentre>,
 ) {
-    let center = ChunkCoord::from_position(player.translation.x, player.translation.z);
+    let Some(centre) = centre.0 else {
+        return;
+    };
+    let centre_chunk = ChunkCoord::from_position(centre.x, centre.y);
     let radius = EMPTY_WORLD_CHUNK_RADIUS;
     let coords: Vec<_> = (-radius..=radius)
-        .flat_map(|z| (-radius..=radius).map(move |x| ChunkCoord::new(center.x + x, center.z + z)))
+        .flat_map(|z| (-radius..=radius).map(move |x| ChunkCoord::new(centre_chunk.x + x, centre_chunk.z + z)))
         .collect();
 
     for coord in coords {
@@ -48,27 +67,29 @@ pub(super) fn spawn_empty_chunks_around_player(
     }
 }
 
-pub(super) fn spawn_chunks_around_player(
+pub(super) fn spawn_chunks_around_centre(
     mut commands: Commands,
     mut world: ResMut<VoxelWorld>,
     material: Res<ChunkMaterial>,
-    player: Single<&Transform, With<Player>>,
-    #[cfg(until12)] config: Res<crate::TerrainConfig>,
+    centre: Res<ChunkLoadCentre>,
+    #[cfg(until12)] config: Res<TerrainConfig>,
 ) {
-    let center = ChunkCoord::from_position(player.translation.x, player.translation.z);
-    let player_position = player.translation.xz();
+    let Some(centre) = centre.0 else {
+        return;
+    };
+    let centre_chunk = ChunkCoord::from_position(centre.x, centre.y);
     let load_radius_chunks = chunk_load_radius();
 
     for dz in -load_radius_chunks..=load_radius_chunks {
         for dx in -load_radius_chunks..=load_radius_chunks {
-            let coord = ChunkCoord::new(center.x + dx, center.z + dz);
+            let coord = ChunkCoord::new(centre_chunk.x + dx, centre_chunk.z + dz);
 
-            if !chunk_is_in_spawn_radius(coord, player_position) || world.is_loaded(coord) {
+            if !chunk_is_in_spawn_radius(coord, centre) || world.is_loaded(coord) {
                 continue;
             }
 
             #[cfg(until12)]
-            let entity = world.spawn_chunk(&mut commands, coord, |chunk| crate::generate_chunk(chunk, &config));
+            let entity = world.spawn_chunk(&mut commands, coord, |chunk| generate_chunk(chunk, &config));
             #[cfg(since13)]
             let entity = world.spawn_chunk(&mut commands, coord);
             commands.entity(entity).insert(MeshMaterial3d(material.0.clone()));
@@ -78,13 +99,15 @@ pub(super) fn spawn_chunks_around_player(
 
 pub(super) fn retire_distant_chunks(
     mut commands: Commands,
-    player: Single<&Transform, With<Player>>,
+    centre: Res<ChunkLoadCentre>,
     chunks: Query<(Entity, &Chunk, Has<NeedsDespawn>)>,
 ) {
-    let player_position = player.translation.xz();
+    let Some(centre) = centre.0 else {
+        return;
+    };
 
     for (entity, chunk, retired) in &chunks {
-        let in_range = chunk_is_in_despawn_radius(chunk.coord, player_position);
+        let in_range = chunk_is_in_despawn_radius(chunk.coord, centre);
 
         if !in_range && !retired {
             commands.entity(entity).insert(NeedsDespawn);
@@ -94,12 +117,17 @@ pub(super) fn retire_distant_chunks(
     }
 }
 
+/// Despawns the chunks marked with [`NeedsDespawn`], and since chapter 14 saves them first. Their voxel data stays in
+/// the [`VoxelWorld`].
+///
+/// `despawn_all` looks for the marker when the command is applied, not when this system runs. Both find the same
+/// chunks, because only `retire_distant_chunks` changes the marker, and its commands are applied before this system.
 pub(super) fn despawn_retired_chunks(
     mut commands: Commands,
     mut world: ResMut<VoxelWorld>,
-    retired_chunks: Query<(Entity, &Chunk), With<NeedsDespawn>>,
+    retired_chunks: Query<&Chunk, With<NeedsDespawn>>,
 ) {
-    for (entity, chunk) in &retired_chunks {
+    for chunk in &retired_chunks {
         trace!("Despawning chunk {}", chunk.coord);
         // Keep the voxel data; only the entity goes away
         if let Some(data) = world.chunks.get_mut(&chunk.coord) {
@@ -108,7 +136,7 @@ pub(super) fn despawn_retired_chunks(
             #[cfg(since14)]
             data.save();
         }
-
-        commands.entity(entity).despawn();
     }
+
+    commands.despawn_all::<With<NeedsDespawn>>();
 }

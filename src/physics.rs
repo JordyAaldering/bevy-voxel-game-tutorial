@@ -2,7 +2,7 @@ mod axis;
 
 use axis::Axis;
 
-use crate::{Player, VoxelWorld, WorldCoord};
+use crate::{GameState, Player, VoxelWorld, WorldCoord};
 
 use better_default::Default;
 use bevy::prelude::*;
@@ -17,15 +17,20 @@ const COLLISION_EPSILON: f32 = 1e-3;
 
 const GRAVITY: f32 = 20.0;
 
+/// Moves the player in `FixedUpdate`: flying in spectator mode, and with gravity and collisions in survival mode.
 #[derive(Default)]
 pub struct PhysicsPlugin {
     #[default(15.0)]
     pub move_speed: f32,
-    #[cfg(since07)]
     #[default(7.0)]
     pub jump_strenght: f32,
 }
 
+/// What the player wants to do, written every frame by the player input and read by the physics in `FixedUpdate`.
+///
+/// Nothing is pressed while the game doesn't listen to the keyboard, such as during a pause.
+///
+/// Public because `PlayerPlugin` writes it. This resource is all that the two plugins share.
 #[derive(Default, Resource)]
 pub struct PhysicsInput {
     pub movement: Vec2,
@@ -47,7 +52,6 @@ struct PhysicsState {
 struct PhysicsConfig {
     #[inspector(min = 0.1, max = 20.0)]
     move_speed: f32,
-    #[cfg(since07)]
     #[inspector(min = 0.1, max = 20.0)]
     jump_strenght: f32,
 }
@@ -65,7 +69,8 @@ impl Plugin for PhysicsPlugin {
                 (
                     move_spectator.run_if(super::is_gamemode_spectator),
                     move_survival.run_if(super::is_gamemode_survival),
-                ),
+                )
+                    .run_if(in_state(GameState::Playing)),
             );
     }
 }

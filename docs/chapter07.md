@@ -104,6 +104,16 @@ That keeps the simulation the same on a slow and a fast computer: a jump doesn't
 
 So, the input system only records what the player wants to do, in a `PhysicsInput` resource: a `Vec2` for horizontal movement (from WASD), and booleans for jumping (space) and crouching (left shift).
 The physics systems in `FixedUpdate` read that resource.
+
+Be careful with `is_focused` here.
+If the input system stops running while a key is held down, the resource still says that key is pressed, and the player keeps walking.
+So add a second system that resets the resource to its default, no input at all, and run it whenever the input system doesn't.
+The run condition can be negated for that, with `not(is_focused)`.
+
+This is also where the `GameState` from chapter 2 becomes useful.
+Only run the physics systems `in_state(GameState::Playing)`, next to the condition for the game mode.
+When you press Escape in mid-air, the player now hangs there until you click to continue, and then keeps falling at the same speed as before.
+
 Remove the old spectator movement system that moved the camera directly; spectator movement becomes a physics system too.
 
 I put the physics in a `PhysicsPlugin`, with the movement speed and jump strength as settings.

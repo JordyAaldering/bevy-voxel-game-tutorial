@@ -1,3 +1,5 @@
+#[cfg(since08)]
+use super::target::TargetFinder;
 #[cfg(since07)]
 use super::{Player, PlayerCamera};
 
@@ -15,122 +17,71 @@ const MOUSE_SENSITIVITY: f32 = 0.0025;
 #[cfg(since07)]
 const MAX_PITCH: f32 = 1.4;
 
-#[cfg(since08)]
-const INTERACTION_DISTANCE: f32 = 5.0;
-
-pub(super) fn register(app: &mut App) {
-    app.add_systems(PreUpdate, toggle_cursor);
-
-    #[cfg(since08)]
-    app.add_systems(Update, (draw_selected_voxel,));
-
-    #[cfg(until06)]
-    app.add_systems(Update, ((player_look, move_spectator).run_if(crate::is_focused),));
-
-    #[cfg(all(since07, until11))]
-    app.add_systems(
-        Update,
-        ((
-            player_look,
-            #[cfg(since08)]
-            break_place_block,
-            get_movement_input,
-        )
-            .run_if(crate::is_focused),),
-    );
-
+/// Releases the cursor when escape is pressed, and captures it again when the player clicks.
+///
+/// Since chapter 2 this also pauses and resumes the game. It only asks for the pause: `release_cursor` runs when the
+/// state changes, later in the same frame, so everything that pauses the game also frees the cursor.
+///
+/// Only a click that is meant for the game captures it: since chapter 2 not a click on an egui window, and since
+/// chapter 12 only a click inside the game view. Since chapter 12 the cursor is also released when another editor tab
+/// is opened. Since chapter 20 neither escape nor a click does anything while the creative inventory is open: the
+/// cursor is already free, and clicks pick an item.
+pub(super) fn toggle_cursor(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    #[cfg(since02)] mut next_state: ResMut<NextState<crate::GameState>>,
+    #[cfg(all(since02, until11))] egui_wants_input: Res<bevy_inspector_egui::bevy_egui::input::EguiWantsInput>,
+    #[cfg(since12)] game_cursor: Res<crate::GameCursor>,
+    #[cfg(since12)] viewport: Res<crate::GameViewport>,
+    #[cfg(since20)] inventory: Res<crate::CreativeInventoryState>,
+) {
+    let release = keyboard.just_pressed(KeyCode::Escape);
+    #[cfg(since20)]
+    // Otherwise the game would be paused behind the open inventory, where a click can't resume it
+    let release = release && !inventory.open;
     #[cfg(since12)]
-    app.add_systems(
-        Update,
-        ((player_look, break_place_block, get_movement_input)
-            .run_if(crate::is_focused.and_then(crate::game_view_captured)),),
-    );
-}
+    // Also release it when the game view is no longer the active tab
+    let release = release || (cursor.grab_mode != CursorGrabMode::None && !viewport.is_active());
 
-#[cfg(until01)]
-fn toggle_cursor(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-) {
-    // Release the cursor when escape is pressed
-    if keyboard.just_pressed(KeyCode::Escape) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
+    if release {
+        #[cfg(until01)]
+        {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
+        #[cfg(since02)]
+        next_state.set_if_different(crate::GameState::Paused);
     }
 
-    // Recapture when a click occurs
-    if mouse.just_pressed(MouseButton::Left) {
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    }
-}
-
-#[cfg(all(since02, until11))]
-fn toggle_cursor(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    egui_wants_input: Res<bevy_inspector_egui::bevy_egui::input::EguiWantsInput>,
-) {
-    // Release the cursor when escape is pressed
-    if keyboard.just_pressed(KeyCode::Escape) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
-    }
-
-    // Recapture when a click occurs outside egui
-    if mouse.just_pressed(MouseButton::Left) && !egui_wants_input.wants_pointer_input() {
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    }
-}
-
-#[cfg(all(since12, until19))]
-fn toggle_cursor(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    game_cursor: Res<crate::GameCursor>,
-    viewport: Res<crate::GameViewport>,
-) {
-    // Release the cursor when escape is pressed, or when the game view is no longer the active tab
-    if keyboard.just_pressed(KeyCode::Escape) || (cursor.grab_mode != CursorGrabMode::None && !viewport.is_active()) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
-    }
-
+    let capture = mouse.just_pressed(MouseButton::Left);
+    #[cfg(all(since02, until11))]
+    // Ignore clicks on egui windows
+    let capture = capture && !egui_wants_input.wants_pointer_input();
+    #[cfg(since12)]
     // Capture only when clicking inside the game view
-    if mouse.just_pressed(MouseButton::Left) && game_cursor.position.is_some() {
+    let capture = capture && game_cursor.position.is_some();
+    #[cfg(since20)]
+    // Clicks in the creative inventory pick an item
+    let capture = capture && !inventory.open;
+
+    if capture {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
+        #[cfg(since02)]
+        next_state.set_if_different(crate::GameState::Playing);
     }
 }
 
-#[cfg(since20)]
-fn toggle_cursor(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    viewport: Res<crate::GameViewport>,
-    game_cursor: Res<crate::GameCursor>,
-    inventory: Res<crate::CreativeInventoryState>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-) {
-    // Release the cursor when escape is pressed, or when the game view is no longer the active tab
-    if keyboard.just_pressed(KeyCode::Escape) || (cursor.grab_mode != CursorGrabMode::None && !viewport.is_active()) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
-    }
-
-    // Capture only when clicking inside the game view
-    if mouse.just_pressed(MouseButton::Left) && game_cursor.position.is_some() && !inventory.open {
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    }
+/// Frees the cursor when the game is paused.
+#[cfg(since02)]
+pub(super) fn release_cursor(mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
+    cursor.grab_mode = CursorGrabMode::None;
+    cursor.visible = true;
 }
 
 #[cfg(until06)]
-fn player_look(
+pub(super) fn player_look(
     mouse: Res<AccumulatedMouseMotion>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
     #[cfg(since02)] settings: Res<crate::InputSettings>,
@@ -155,7 +106,7 @@ fn player_look(
 }
 
 #[cfg(since07)]
-fn player_look(
+pub(super) fn player_look(
     mouse: Res<AccumulatedMouseMotion>,
     mut camera: Single<&mut Transform, (With<PlayerCamera>, Without<Player>)>,
     mut player: Single<&mut Transform, (With<Player>, Without<PlayerCamera>)>,
@@ -177,7 +128,7 @@ fn player_look(
 }
 
 #[cfg(until06)]
-fn move_spectator(
+pub(super) fn move_spectator(
     time: Res<Time>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
@@ -206,35 +157,62 @@ fn move_spectator(
     }
 }
 
+/// Records the movement keys that are held in `PhysicsInput`, which the physics reads in `FixedUpdate`.
+///
+/// Only runs while the game has captured the cursor; otherwise [`clear_movement_input`] runs instead.
 #[cfg(since07)]
-fn get_movement_input(keyboard: Res<ButtonInput<KeyCode>>, mut input: ResMut<crate::PhysicsInput>) {
+pub(super) fn get_movement_input(keyboard: Res<ButtonInput<KeyCode>>, mut input: ResMut<crate::PhysicsInput>) {
     input.movement.x = f32::from(keyboard.pressed(KeyCode::KeyD)) - f32::from(keyboard.pressed(KeyCode::KeyA));
     input.movement.y = f32::from(keyboard.pressed(KeyCode::KeyW)) - f32::from(keyboard.pressed(KeyCode::KeyS));
     input.jump = keyboard.pressed(KeyCode::Space);
     input.crouch = keyboard.pressed(KeyCode::ShiftLeft);
 }
 
-#[cfg(all(since08, until21))]
-fn draw_selected_voxel(
+/// Lets go of all movement keys. Runs every frame in which the game doesn't listen to the keyboard.
+///
+/// Without it `PhysicsInput` would keep the keys that were held last. The player would then jump after a pause, because
+/// `FixedUpdate` runs before `Update`, and would keep walking behind the open creative inventory (chapter 20), where
+/// the physics goes on.
+#[cfg(since07)]
+pub(super) fn clear_movement_input(mut input: ResMut<crate::PhysicsInput>) {
+    *input = default();
+}
+
+/// Draws the edges of the voxel face that the player looks at. Since chapter 22, it draws the voxels that a mesh
+/// structure occupies when the player looks at one.
+#[cfg(since08)]
+pub(super) fn draw_selected_voxel(
     mut gizmos: Gizmos,
-    world: Res<crate::VoxelWorld>,
-    #[cfg(since19)] air: Res<crate::ExplicitAirBlocks>,
-    camera: Single<&GlobalTransform, With<PlayerCamera>>,
+    target: TargetFinder,
+    #[cfg(since22)] world: Res<crate::VoxelWorld>,
+    #[cfg(since22)] structures: Res<crate::MeshStructures>,
 ) {
-    let Some(crate::VoxelHit { coord, direction }) = crate::raycast::find_voxel(
-        #[cfg(until18)]
-        |pos| world.is_solid(pos),
-        #[cfg(since19)]
-        |pos| world.is_solid(pos) || air.coords.contains(&pos),
-        camera.translation(),
-        camera.forward(),
-        INTERACTION_DISTANCE,
-    ) else {
+    let Some(hit) = target.find() else {
         return;
     };
 
-    let origin = coord.position();
-    let vertices = crate::meshdata::quad_vertices(direction, origin);
+    #[cfg(since22)]
+    let hit = match hit {
+        crate::WorldHit::Voxel(hit) => hit,
+        // Outline the voxels that the mesh structure occupies
+        crate::WorldHit::Mesh(origin) => {
+            let Some(instance) = world.mesh_instance(origin) else {
+                return;
+            };
+            let Some(id) = structures.id(&instance.mesh) else {
+                return;
+            };
+
+            for offset in structures[id].footprint(instance.quarter_turns) {
+                let center = (origin + offset).position() + Vec3::splat(0.5);
+                gizmos.cube(Transform::from_translation(center), Color::WHITE);
+            }
+
+            return;
+        }
+    };
+
+    let vertices = crate::meshdata::quad_vertices(hit.direction, hit.coord.position());
 
     gizmos.line(vertices[0], vertices[1], Color::WHITE);
     gizmos.line(vertices[1], vertices[3], Color::WHITE);
@@ -242,12 +220,19 @@ fn draw_selected_voxel(
     gizmos.line(vertices[2], vertices[0], Color::WHITE);
 }
 
-#[cfg(all(since08, until19))]
-fn break_place_block(
-    mut commands: Commands,
+/// Asks the world to break the voxel the player looks at (left click), or to place one against it (right click).
+/// Since chapter 20 it places the selected item of the hotbar. Since chapter 22 that can be a mesh structure, and a
+/// left click on a mesh structure removes it as a whole.
+///
+/// Only finds the target and sends a [`crate::BlockEdit`]; the world decides whether the edit is possible. Runs before
+/// `ChunkSystems::Edit`, so the edit is applied in the same frame. With both buttons in one frame, only breaks.
+#[cfg(since08)]
+pub(super) fn break_place_block(
     mouse: Res<ButtonInput<MouseButton>>,
-    mut world: ResMut<crate::VoxelWorld>,
-    camera: Single<&GlobalTransform, With<PlayerCamera>>,
+    target: TargetFinder,
+    mut edits: MessageWriter<crate::BlockEdit>,
+    #[cfg(since20)] hotbar: Res<crate::Hotbar>,
+    #[cfg(since22)] camera: Single<&GlobalTransform, With<PlayerCamera>>,
 ) {
     let do_break = mouse.just_pressed(MouseButton::Left);
     let do_place = mouse.just_pressed(MouseButton::Right);
@@ -255,202 +240,44 @@ fn break_place_block(
         return;
     }
 
-    let origin = camera.translation();
-    let look = camera.forward();
-
-    if let Some(crate::VoxelHit { coord, direction }) =
-        crate::raycast::find_voxel(|pos| world.is_solid(pos), origin, look, INTERACTION_DISTANCE)
-    {
-        trace!("Hit {:?} at {:?}", coord, direction);
-        if do_break {
-            #[cfg(until18)]
-            let voxel = crate::VoxelType::Air;
-            #[cfg(since19)]
-            let voxel = crate::VoxelType::AIR;
-            world.set_voxel(&mut commands, coord, voxel);
-        } else
-        /* if do_place */
-        {
-            #[cfg(until18)]
-            let voxel = crate::VoxelType::Dirt;
-            #[cfg(since19)]
-            let voxel = crate::VoxelType::from_terrain(crate::TerrainType::Dirt);
-            let neighbor = coord + direction;
-            if world.get_voxel(neighbor).is_some() {
-                world.set_voxel(&mut commands, neighbor, voxel);
-            }
-        }
-    }
-}
-
-#[cfg(all(since20, until21))]
-fn break_place_block(
-    mut commands: Commands,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut world: ResMut<crate::VoxelWorld>,
-    camera: Single<&GlobalTransform, With<PlayerCamera>>,
-    hotbar: Res<crate::Hotbar>,
-    mut air: ResMut<crate::ExplicitAirBlocks>,
-) {
-    let do_break = mouse.just_pressed(MouseButton::Left);
-    let do_place = mouse.just_pressed(MouseButton::Right);
-    if !(do_break || do_place) {
+    let Some(hit) = target.find() else {
         return;
-    }
+    };
 
-    let origin = camera.translation();
-    let look = camera.forward();
-
-    if let Some(crate::VoxelHit { coord, direction }) = crate::raycast::find_voxel(
-        |pos| world.is_solid(pos) || air.coords.contains(&pos),
-        origin,
-        look,
-        INTERACTION_DISTANCE,
-    ) {
-        trace!("Hit {:?} at {:?}", coord, direction);
-        if do_break {
-            if air.enabled && !air.coords.remove(&coord) && world.is_solid(coord) {
-                air.coords.insert(coord);
-            }
-
-            world.set_voxel(&mut commands, coord, crate::VoxelType::AIR);
-        } else
-        /* if do_place */
-        {
-            let neighbor = coord + direction;
-            if world.get_voxel(neighbor).is_some() {
-                let voxel_type: crate::VoxelType = hotbar.selected().into();
-
-                if air.enabled {
-                    if voxel_type.is_air() {
-                        air.coords.insert(neighbor);
-                    } else {
-                        air.coords.remove(&neighbor);
-                    }
-                }
-
-                world.set_voxel(&mut commands, neighbor, voxel_type);
-            }
-        }
-    }
-}
-
-/// Whether the voxel ray of [`crate::MeshPicker::find_target`] stops at `pos`.
-/// Occupied voxels are skipped; the mesh inside them is hit precisely instead.
-#[cfg(since22)]
-fn is_target(world: &crate::VoxelWorld, air: &crate::ExplicitAirBlocks, pos: crate::WorldCoord) -> bool {
-    world.get_voxel(pos).is_some_and(|voxel| voxel.is_solid() && !voxel.is_occupied()) || air.coords.contains(&pos)
-}
-
-#[cfg(since22)]
-fn draw_selected_voxel(
-    mut gizmos: Gizmos,
-    world: Res<crate::VoxelWorld>,
-    air: Res<crate::ExplicitAirBlocks>,
-    structures: Res<crate::MeshStructures>,
-    mut picker: crate::MeshPicker,
-    camera: Single<&GlobalTransform, With<PlayerCamera>>,
-) {
-    let target = picker.find_target(
-        |pos| is_target(&world, &air, pos),
-        camera.translation(),
-        camera.forward(),
-        INTERACTION_DISTANCE,
-    );
-
-    match target {
-        Some(crate::WorldHit::Voxel(crate::VoxelHit { coord, direction })) => {
-            let origin = coord.position();
-            let vertices = crate::meshdata::quad_vertices(direction, origin);
-
-            gizmos.line(vertices[0], vertices[1], Color::WHITE);
-            gizmos.line(vertices[1], vertices[3], Color::WHITE);
-            gizmos.line(vertices[3], vertices[2], Color::WHITE);
-            gizmos.line(vertices[2], vertices[0], Color::WHITE);
-        }
-        // Outline the voxels that the mesh structure occupies
-        Some(crate::WorldHit::Mesh(origin)) => {
-            let Some(instance) = world.mesh_instance(origin) else {
-                return;
-            };
-            let Some(id) = structures.id(&instance.mesh) else {
-                return;
-            };
-            for offset in structures[id].footprint(instance.quarter_turns) {
-                let center = (origin + offset).position() + Vec3::splat(0.5);
-                gizmos.cube(Transform::from_translation(center), Color::WHITE);
-            }
-        }
-        None => {}
-    }
-}
-
-#[cfg(since22)]
-fn break_place_block(
-    mut commands: Commands,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut world: ResMut<crate::VoxelWorld>,
-    camera: Single<&GlobalTransform, With<PlayerCamera>>,
-    hotbar: Res<crate::Hotbar>,
-    mut air: ResMut<crate::ExplicitAirBlocks>,
-    structures: Res<crate::MeshStructures>,
-    mut picker: crate::MeshPicker,
-) {
-    let do_break = mouse.just_pressed(MouseButton::Left);
-    let do_place = mouse.just_pressed(MouseButton::Right);
-    if !(do_break || do_place) {
-        return;
-    }
-
-    let origin = camera.translation();
-    let look = camera.forward();
-
-    let target = picker.find_target(|pos| is_target(&world, &air, pos), origin, look, INTERACTION_DISTANCE);
-
-    match target {
-        Some(crate::WorldHit::Mesh(origin)) => {
+    #[cfg(since22)]
+    let hit = match hit {
+        crate::WorldHit::Voxel(hit) => hit,
+        crate::WorldHit::Mesh(origin) => {
             trace!("Hit mesh structure at {:?}", origin);
             if do_break {
-                world.remove_mesh(&mut commands, &structures, origin);
+                edits.write(crate::BlockEdit::RemoveMesh(origin));
             }
+
+            return;
         }
-        Some(crate::WorldHit::Voxel(crate::VoxelHit { coord, direction })) => {
-            trace!("Hit {:?} at {:?}", coord, direction);
-            if do_break {
-                if air.enabled && !air.coords.remove(&coord) && world.is_solid(coord) {
-                    air.coords.insert(coord);
-                }
+    };
 
-                world.set_voxel(&mut commands, coord, crate::VoxelType::AIR);
-                return;
-            }
-
-            // The ray passes through occupied voxels, so the neighbor is not necessarily air
-            let neighbor = coord + direction;
-            if !world.get_voxel(neighbor).is_some_and(crate::VoxelType::is_air) {
-                return;
-            }
-
-            match hotbar.selected() {
-                crate::InventoryItem::Voxel(item) => {
-                    let voxel_type: crate::VoxelType = item.into();
-
-                    if air.enabled {
-                        if voxel_type.is_air() {
-                            air.coords.insert(neighbor);
-                        } else {
-                            air.coords.remove(&neighbor);
-                        }
-                    }
-
-                    world.set_voxel(&mut commands, neighbor, voxel_type);
-                }
-                crate::InventoryItem::Mesh(id) => {
-                    let quarter_turns = crate::quarter_turns_facing(*look);
-                    world.place_mesh(&mut commands, &structures, id, neighbor, quarter_turns);
-                }
-            }
-        }
-        None => {}
+    trace!("Hit {:?} at {:?}", hit.coord, hit.direction);
+    if do_break {
+        edits.write(crate::BlockEdit::Break(hit.coord));
+        return;
     }
+
+    let neighbor = hit.coord + hit.direction;
+    #[cfg(until18)]
+    let edit = crate::BlockEdit::Place(neighbor, crate::VoxelType::Dirt);
+    #[cfg(only19)]
+    let edit = crate::BlockEdit::Place(neighbor, crate::VoxelType::from_terrain(crate::TerrainType::Dirt));
+    #[cfg(all(since20, until21))]
+    let edit = crate::BlockEdit::Place(neighbor, hotbar.selected().into());
+    #[cfg(since22)]
+    let edit = match hotbar.selected() {
+        crate::InventoryItem::Voxel(item) => crate::BlockEdit::Place(neighbor, item.into()),
+        crate::InventoryItem::Mesh(id) => crate::BlockEdit::PlaceMesh {
+            id,
+            origin: neighbor,
+            quarter_turns: crate::quarter_turns_facing(*camera.forward()),
+        },
+    };
+    edits.write(edit);
 }

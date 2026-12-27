@@ -1,17 +1,16 @@
 mod player;
+mod run_conditions;
 mod scene;
 mod screenshot;
 
 use crate::{
     player::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
 };
 
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
-};
+use bevy::prelude::*;
 
 fn main() -> AppExit {
     App::new()
@@ -25,10 +24,6 @@ fn main() -> AppExit {
             cube.spawn(),
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
 }
 
 fn cube() -> impl Scene {

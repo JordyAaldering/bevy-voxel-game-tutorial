@@ -32,7 +32,7 @@ var<uniform> sun_direction: vec3<f32>;
 
 @if(SUN_SHADOW_INPUTS)
 /// How strongly shadows apply, 0 to 1, computed from the sun height on the CPU
-/// (`sun_shadow_strength` in sky.rs): fades shadows out between sun heights of about 15 and 3 degrees.
+/// (`sun_shadow_strength` in sky/sun.rs): fades shadows out between sun heights of about 15 and 3 degrees.
 @group(constants::MATERIAL_BIND_GROUP) @binding(105)
 var<uniform> shadow_strength: f32;
 

@@ -164,6 +164,7 @@ If you chose to leave a gap between them instead, light would leak through where
 Now we need a shader that actually uses the light.
 Bevy lets us extend the `StandardMaterial` with an [`ExtendedMaterial`](https://docs.rs/bevy/latest/bevy/pbr/struct.ExtendedMaterial.html), which keeps everything of the standard material and replaces only the shader stages we want.
 See the [extended material example](https://bevy.org/examples/shaders/extended-material/) for how to set one up.
+I register the material in a small `LightPlugin`.
 Our extension has a single uniform: the `sun_intensity`, between 0 at night and 1 during the day.
 
 The fragment shader reads the two light levels from the second UV set and combines them:
@@ -190,7 +191,11 @@ Shadows are the subject of the next chapter.
 ### Time of day
 
 Remove the global illumination from the scene, and add a `SkyPlugin` with a `TimeOfDay` resource: the fraction of the day, from 0 at midnight to 0.5 at noon, and how many seconds a full day takes.
-A system advances it every frame, and another computes the sun intensity and writes it into the material.
+Derive `Reflect` and register it, just like the `InputSettings` in chapter 2, so you can change the time in the inspector.
+I also gave it a `paused` field, to stop the sun while the game goes on.
+A system advances it every frame, but only `in_state(GameState::Playing)`, so the sun stands still while the game is paused.
+Another computes the sun intensity and writes it into the material.
+That one runs in every state, so if you change the time in the inspector while the game is paused, you see the result immediately.
 I base the intensity on the height of the sun, $-\cos(2 \pi \cdot \text{fraction})$, with a smoothstep around the horizon, so dusk and dawn are a gradual transition.
 Only update the material when the intensity actually changed, because changing a material asset makes Bevy upload it to the GPU again.
 

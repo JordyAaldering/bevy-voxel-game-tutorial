@@ -79,9 +79,8 @@ Bevy compares the layers of the camera with those of the entity that has the `Me
 - For chunks, that's the voxel-mesh and terrain-mesh children from chapter 19.
   Give them both layers when they're spawned.
   Remeshing replaces the mesh behind the existing handle, so they keep their layers.
-- For mesh structures and other models, the meshes are deep inside a scene hierarchy, and they only appear once the scene has loaded.
-  I watch for new `Mesh3d` entities with an `Added<Mesh3d>` query, and give them both layers if one of their ancestors is a mesh structure, or has a `SunShadowCaster` marker.
-  Adding the marker to an existing hierarchy tags all meshes in it at once.
+- For mesh structures, the meshes are deep inside a scene hierarchy, and they only appear once the scene has loaded.
+  I watch for new `Mesh3d` entities with an `Added<Mesh3d>` query, and give them both layers if one of their ancestors is a mesh structure.
 
 The sun camera has its own view frustum, so Bevy's normal culling makes sure it only renders the chunks and models near the player.
 

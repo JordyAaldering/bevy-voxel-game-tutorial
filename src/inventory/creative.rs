@@ -1,10 +1,16 @@
 //! `CreativeInventoryPlugin`: the creative inventory window, the item held on the cursor, and a virtual pointer that
 //! forwards clicks from the game viewport into the inventory UI.
 //!
-//! Introduced in chapter 20. It writes [`HeldInventoryItem`] and [`CreativeInventoryState`]; the hotbar reads them.
+//! Introduced in chapter 20. It writes [`HeldInventoryItem`] and [`CreativeInventoryState`]: the hotbar takes the held
+//! item; the run conditions and the cursor capture read the state.
 
-use super::*;
-use crate::{GameCursor, GameViewport, PlayerCamera};
+use super::{CreativeInventorySettings, CreativeInventoryState, HeldInventoryItem, InventoryItem, inventory_icon};
+#[cfg(since22)]
+use crate::MeshStructures;
+use crate::{
+    BlockType, GameCursor, GameState, GameViewport, PlayerCamera, SharedVoxelAtlas, TerrainType, VoxelAtlasAssets,
+    VoxelTypeItem,
+};
 
 use better_default::Default;
 use bevy::{
@@ -15,6 +21,7 @@ use bevy::{
         PickingSystems,
         pointer::{Location, PointerAction, PointerId, PointerInput, PointerLocation},
     },
+    prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
@@ -42,24 +49,31 @@ impl Plugin for CreativeInventoryPlugin {
         app.init_resource::<CreativeInventoryState>()
             .init_resource::<CreativeInventorySettings>()
             .init_resource::<HeldInventoryItem>()
-            .add_systems(
-                PostStartup,
-                (spawn_creative_inventory, spawn_inventory_pointer, populate_inventory_icons).chain(),
-            )
+            .add_observer(spawn_creative_inventory)
+            .add_systems(PostStartup, spawn_inventory_pointer)
             .add_systems(First, (forward_inventory_pointer.in_set(PickingSystems::PostInput),))
             .add_systems(
                 PreUpdate,
                 (sync_inventory_pointer.after(PickingSystems::ProcessInput).before(PickingSystems::Backend),),
             )
-            .add_systems(Update, (toggle_creative_inventory, scroll_creative_inventory, update_cursor_preview));
+            .add_systems(
+                Update,
+                (
+                    toggle_creative_inventory.run_if(in_state(GameState::Playing)),
+                    scroll_creative_inventory,
+                    update_cursor_preview,
+                    populate_inventory_icons,
+                ),
+            );
     }
 }
 
+/// Spawns the closed inventory window when the player camera is spawned, because the UI is drawn by that camera.
 fn spawn_creative_inventory(
+    camera: On<Add<PlayerCamera>>,
     mut commands: Commands,
     atlas: Res<VoxelAtlasAssets>,
     settings: Res<CreativeInventorySettings>,
-    camera: Single<Entity, With<PlayerCamera>>,
     #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
     let mut items: Vec<InventoryItem> = BlockType::ALL
@@ -85,7 +99,7 @@ fn spawn_creative_inventory(
             )
         })
         .collect();
-    let camera_entity = *camera;
+    let camera_entity = camera.entity;
     let preview_image = atlas.image.clone();
 
     commands.spawn_scene(bsn! {
@@ -429,11 +443,12 @@ fn scroll_creative_inventory(
     }
 }
 
+/// Replaces the placeholder image of new icons with the picture of their item.
 fn populate_inventory_icons(
     atlas: Res<VoxelAtlasAssets>,
     voxel_atlas: Res<SharedVoxelAtlas>,
     asset_server: Res<AssetServer>,
-    mut icons: Query<(&CreativeInventoryIcon, &mut ImageNode)>,
+    mut icons: Query<(&CreativeInventoryIcon, &mut ImageNode), Added<CreativeInventoryIcon>>,
     #[cfg(since22)] meshes: Res<MeshStructures>,
 ) {
     for (icon, mut image) in &mut icons {

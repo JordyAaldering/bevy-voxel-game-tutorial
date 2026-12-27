@@ -2,6 +2,7 @@ pub use input_settings::InputSettings;
 
 use bevy::prelude::*;
 
+/// Inserts the [`InputSettings`]. Since chapter 14 it loads them from a file, and saves them when the game exits.
 #[derive(Default)]
 pub struct SettingsPlugin;
 
@@ -22,7 +23,7 @@ impl Plugin for SettingsPlugin {
 }
 
 #[cfg(since14)]
-pub fn save_on_exit(mut exits: MessageReader<AppExit>, input_settings: Res<InputSettings>) {
+fn save_on_exit(mut exits: MessageReader<AppExit>, input_settings: Res<InputSettings>) {
     if exits.read().next().is_none() {
         return;
     }
@@ -35,6 +36,8 @@ mod input_settings {
     use bevy::prelude::*;
     use bevy_inspector_egui::prelude::*;
 
+    /// The settings of mouse and keyboard. Public because the player input reads them, and the inspector of
+    /// chapters 2 and 3 shows them.
     #[derive(Default, Resource, Reflect, InspectorOptions, serde::Serialize, serde::Deserialize)]
     #[reflect(Resource, InspectorOptions)]
     #[serde(default)]

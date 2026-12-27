@@ -1,14 +1,15 @@
 //! TODO: using chunks makes no sense here.
 //! We just need a little space to build the structure.
-//! The size of a structure is bounded by the VoxelType:
-//! Occupied voxels point to their origin, with 4 bits for each axis,
-//! as i32, so the maximum distance from the origin is 7 in each direction.
+//! The footprint of a *mesh structure* is bounded by `OriginOffset`: occupied voxels
+//! point to their origin with 4 bits per axis, so an offset is from -8 to 7.
+//! A voxel structure may reach at most one chunk from its origin.
 //!
-//! The structure editor works for chapter 22 and later. It relies on the automatically
-//! generated features (e.g., `until14`, `only17`, `since20`) of whichever chapter is the
+//! The structure editor works for chapter 22 and later. It relies on the cfg flags
+//! from `build.rs` (e.g., `until14`, `only17`, `since20`) of whichever chapter is the
 //! main binary in Cargo.toml.
 
-#![allow(unused)]
+// The types of `wgpu` are nested deeper than the default limit of 128 (used in `noise/gpu.rs`).
+#![recursion_limit = "256"]
 
 /// Earlier chapters lack what the editor needs, but they should still build.
 #[cfg(until21)]
@@ -23,11 +24,16 @@ macro_rules! since22 {
 
 since22! {
 
+// The editor doesn't use everything in the shared modules. An `allow` below only hides what this binary leaves out:
+// the main binary compiles the same modules without it, so real dead code still gives a warning there.
 mod biome;
+#[allow(dead_code, reason = "used by the debug gizmos and telemetry")]
 mod chunk;
 mod chunk_neighbors;
 mod coords;
+mod game_state;
 mod gamemode;
+#[allow(dead_code, reason = "the game can be embedded in the docked editor")]
 mod game_view;
 mod inventory;
 #[cfg(since23)]
@@ -40,21 +46,29 @@ mod ore;
 mod physics;
 mod player;
 mod raycast;
+mod run_conditions;
+#[allow(dead_code, unused_imports, reason = "the editor calls `init_save_dir` itself and does not save its world")]
+mod save;
 mod save_dir;
 mod scene;
 mod screenshot;
 mod settings;
 #[cfg(since23)]
+#[allow(dead_code, reason = "used by the sun shadows (chapter 24)")]
 mod sky;
 mod structure;
 mod voxel_atlas;
+mod voxel_type;
+#[allow(unused_imports, reason = "used by the debug gizmos")]
 mod voxel_world;
+mod world_gen;
 
 use crate::{
     biome::*,
     chunk::*,
     chunk_neighbors::*,
     coords::*,
+    game_state::*,
     gamemode::*,
     game_view::*,
     inventory::*,
@@ -65,6 +79,8 @@ use crate::{
     physics::*,
     player::*,
     raycast::*,
+    run_conditions::*,
+    save::*,
     save_dir::*,
     scene::*,
     screenshot::*,
@@ -72,7 +88,9 @@ use crate::{
     structure::*,
     voxel::*,
     voxel_atlas::*,
+    voxel_type::*,
     voxel_world::*,
+    world_gen::*,
 };
 #[cfg(since23)]
 use crate::{
@@ -82,14 +100,10 @@ use crate::{
 
 use std::{
     fs,
-    io,
     path::{Path, PathBuf},
 };
 
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
-};
+use bevy::prelude::*;
 use bevy_inspector_egui::bevy_egui::{
     EguiContexts, EguiPlugin, EguiPrimaryContextPass,
 };
@@ -104,268 +118,37 @@ const DEFAULT_SAVE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/st
 const STRUCTURE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/structures");
 
 mod voxel {
-    /// A compact representation of a voxel type.
-    ///
-    /// A voxel can represent air, a block type, or a terrain type. These categories
-    /// are encoded into a single `u16` to keep voxel storage memory-efficient.
-    ///
-    /// The 16 bits are divided into two fields:
-    ///
-    /// - The upper 3 bits identify the voxel category.
-    /// - The lower 13 bits identify the specific type within that category.
-    ///
-    /// This allows for up to 8 categories, each with up to 8192 distinct types.
-    ///
-    /// The category discriminants are:
-    ///
-    /// | Category | Bits  |
-    /// |----------|-------|
-    /// | Air      | `000` |
-    /// | Block    | `001` |
-    /// | Terrain  | `010` |
-    /// | Occupied | `011` |
-    ///
-    /// The individual block and terrain types are defined as separate enums.
-    /// Their discriminants are stored in the lower 13 bits, allowing them to
-    /// retain the type safety and readability of enums without requiring
-    /// a larger representation for every voxel.
-    ///
-    /// A regular enum containing these categories would require the compiler
-    /// to represent both the category discriminant and its associated payload.
-    /// By encoding both explicitly, we guarantee that each `VoxelType` occupies
-    /// exactly two bytes.
-    ///
-    /// Most operations can work directly on the packed representation using
-    /// bit masks, avoiding the need to unpack the value. The `unpack` method is
-    /// provided for cases where the actual `BlockType` or `TerrainType` is needed.
-    ///
-    /// An occupied voxel is part of a mesh structure, such as a tree. It is invisible,
-    /// but solid, and its payload points to the origin of that structure.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
-    #[repr(transparent)]
-    pub struct VoxelType(u16);
+    use crate::voxel_ids;
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(serde::Serialize, serde::Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    pub enum VoxelTypeItem {
-        Air,
-        Block(BlockType),
-        Terrain(TerrainType),
-        Occupied(crate::OriginOffset),
-    }
-
-    impl Into<VoxelType> for VoxelTypeItem {
-        fn into(self) -> VoxelType {
-            match self {
-                Self::Air => VoxelType::AIR,
-                Self::Block(block) => VoxelType::from_block(block),
-                Self::Terrain(terrain) => VoxelType::from_terrain(terrain),
-                Self::Occupied(offset) => VoxelType::occupied(offset),
-            }
-        }
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    #[repr(u16)]
-    pub enum BlockType {
-        Log,
-        Leaves,
-        BrickGrey,
-        BrickRed,
-        Cactus,
-        CottonBlue,
-        CottonGreen,
-        CottonRed,
-        CottonWhite,
-        Glass,
-    }
-
-    impl BlockType {
-        pub const ALL: [Self; 10] = [
-            Self::Log,
-            Self::Leaves,
-            Self::BrickGrey,
-            Self::BrickRed,
-            Self::Cactus,
-            Self::CottonBlue,
-            Self::CottonGreen,
-            Self::CottonRed,
-            Self::CottonWhite,
-            Self::Glass,
-        ];
-    }
-
-    impl TryFrom<u16> for BlockType {
-        type Error = String;
-
-        fn try_from(value: u16) -> std::prelude::v1::Result<Self, Self::Error> {
-            Ok(match value {
-                0 => Self::Log,
-                1 => Self::Leaves,
-                2 => Self::BrickGrey,
-                3 => Self::BrickRed,
-                4 => Self::Cactus,
-                5 => Self::CottonBlue,
-                6 => Self::CottonGreen,
-                7 => Self::CottonRed,
-                8 => Self::CottonWhite,
-                9 => Self::Glass,
-                _ => return Err(format!("Invalid block type: {value}")),
-            })
-        }
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    #[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-    #[derive(serde::Serialize, serde::Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    #[repr(u16)]
-    pub enum TerrainType {
-        Grass,
-        Dirt,
-        Stone,
-        StoneCoal,
-        StoneIron,
-        StoneGold,
-        StoneDiamond,
-        Sand,
-        Snow,
-        Ice,
-    }
-
-    impl TerrainType {
-        pub const ALL: [Self; 10] = [
-            Self::Grass,
-            Self::Dirt,
-            Self::Stone,
-            Self::StoneCoal,
-            Self::StoneIron,
-            Self::StoneGold,
-            Self::StoneDiamond,
-            Self::Sand,
-            Self::Snow,
-            Self::Ice,
-        ];
-    }
-
-    impl TryFrom<u16> for TerrainType {
-        type Error = String;
-
-        fn try_from(value: u16) -> std::prelude::v1::Result<Self, Self::Error> {
-            Ok(match value {
-                0 => Self::Grass,
-                1 => Self::Dirt,
-                2 => Self::Stone,
-                3 => Self::StoneCoal,
-                4 => Self::StoneIron,
-                5 => Self::StoneGold,
-                6 => Self::StoneDiamond,
-                7 => Self::Sand,
-                8 => Self::Snow,
-                9 => Self::Ice,
-                _ => return Err(format!("Invalid terrain type: {value}")),
-            })
-        }
-    }
-
-    #[allow(dead_code)]
-    impl VoxelType {
-        /// The lower 13 bits are the type, the upper 3 bits are the category.
-        const TYPE_MASK: u16 = 0x1FFF;
-        const CATEGORY_MASK: u16 = 0xE000;
-
-        const DISCRIMINANT_AIR: u16 = 0b000 << 13;
-        const DISCRIMINANT_BLOCK: u16 = 0b001 << 13;
-        const DISCRIMINANT_TERRAIN: u16 = 0b010 << 13;
-        const DISCRIMINANT_OCCUPIED: u16 = 0b011 << 13;
-
-        pub const AIR: Self = Self(Self::DISCRIMINANT_AIR);
-
-        pub const fn from_block(block: BlockType) -> Self {
-            Self(Self::DISCRIMINANT_BLOCK | (block as u16))
+    // The position in the list is the id in saved chunks, so add new types at the end.
+    // Every type also needs an entry in `assets/voxels/voxels.json`.
+    voxel_ids! {
+        /// Voxels drawn as cubes.
+        pub enum BlockType {
+            Log,
+            Leaves,
+            BrickGrey,
+            BrickRed,
+            Cactus,
+            CottonBlue,
+            CottonGreen,
+            CottonRed,
+            CottonWhite,
+            Glass,
         }
 
-        pub const fn from_terrain(terrain: TerrainType) -> Self {
-            Self(Self::DISCRIMINANT_TERRAIN | (terrain as u16))
-        }
-
-        pub const fn occupied(offset: crate::OriginOffset) -> Self {
-            Self(Self::DISCRIMINANT_OCCUPIED | offset.to_bits())
-        }
-
-        pub const fn is_transparent(self) -> bool {
-            self.is_air() || self.is_occupied()
-        }
-
-        pub const fn is_solid(self) -> bool {
-            !self.is_air()
-        }
-
-        pub const fn is_air(self) -> bool {
-            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_AIR
-        }
-
-        pub const fn is_block(self) -> bool {
-            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_BLOCK
-        }
-
-        pub const fn is_terrain(self) -> bool {
-            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_TERRAIN
-        }
-
-        pub const fn is_occupied(self) -> bool {
-            (self.0 & Self::CATEGORY_MASK) == Self::DISCRIMINANT_OCCUPIED
-        }
-
-        /// Where to find the origin of the mesh structure that occupies this voxel.
-        pub const fn origin_offset(self) -> Option<crate::OriginOffset> {
-            if self.is_occupied() {
-                Some(crate::OriginOffset::from_bits(self.0 & Self::TYPE_MASK))
-            } else {
-                None
-            }
-        }
-
-        pub const fn is_block_id(self, id: BlockType) -> bool {
-            self.is_block() && (self.0 & Self::TYPE_MASK) == id as u16
-        }
-
-        pub const fn is_terrain_id(self, id: TerrainType) -> bool {
-            self.is_terrain() && (self.0 & Self::TYPE_MASK) == id as u16
-        }
-
-        pub const fn block_id(self) -> Option<u16> {
-            if self.is_block() {
-                Some(self.0 & Self::TYPE_MASK)
-            } else {
-                None
-            }
-        }
-
-        pub const fn terrain_id(self) -> Option<u16> {
-            if self.is_terrain() {
-                Some(self.0 & Self::TYPE_MASK)
-            } else {
-                None
-            }
-        }
-
-        pub fn unpack(self) -> Result<VoxelTypeItem, String> {
-            let discriminant = 0xE000 & self.0;
-            let payload = 0x1FFF & self.0;
-            Ok(match discriminant {
-                Self::DISCRIMINANT_AIR => VoxelTypeItem::Air,
-                Self::DISCRIMINANT_BLOCK => VoxelTypeItem::Block(BlockType::try_from(payload)?),
-                Self::DISCRIMINANT_TERRAIN => VoxelTypeItem::Terrain(TerrainType::try_from(payload)?),
-                Self::DISCRIMINANT_OCCUPIED => VoxelTypeItem::Occupied(crate::OriginOffset::from_bits(payload)),
-                _ => return Err(format!("Invalid voxel discriminant: {discriminant:#X}")),
-            })
+        /// Voxels drawn as smooth terrain, with marching cubes.
+        pub enum TerrainType {
+            Grass,
+            Dirt,
+            Stone,
+            StoneCoal,
+            StoneIron,
+            StoneGold,
+            StoneDiamond,
+            Sand,
+            Snow,
+            Ice,
         }
     }
 }
@@ -398,46 +181,6 @@ enum StructureEditorAction {
     Save,
 }
 
-/// Global world state, stored in `world.bin`.
-#[derive(wincode::SchemaWrite, wincode::SchemaRead)]
-struct WorldSave {
-    player_position: [f32; 3],
-    player_rotation: [f32; 4],
-    camera_rotation: [f32; 4],
-}
-
-impl WorldSave {
-    fn path() -> PathBuf {
-        save_dir().join("world.bin")
-    }
-
-    fn save(&self) {
-        let result = wincode::serialize(self)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| write_atomic(&Self::path(), &bytes).map_err(|e| e.to_string()));
-        if let Err(error) = result {
-            error!("Failed to save world: {error}");
-        }
-    }
-
-    fn load() -> Option<Self> {
-        let bytes = fs::read(Self::path()).ok()?;
-        wincode::deserialize(&bytes)
-            .inspect_err(|e| error!("Failed to decode world.bin: {e}"))
-            .ok()
-    }
-}
-
-/// Writes to a temporary file first, so a crash cannot leave a half-written save.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(tmp, path)
-}
-
 fn main() -> AppExit {
     init_save_dir(DEFAULT_SAVE_DIR);
 
@@ -457,10 +200,13 @@ fn main() -> AppExit {
             HotbarPlugin,
             MeshStructurePlugin,
             #[cfg(since23)]
+            LightPlugin,
+            #[cfg(since23)]
             SkyPlugin,
+            WorldGenPlugin,
         ))
-        .insert_resource(WorldConfig::load_or_create().unwrap_or_else(|e| panic!("Failed to load world config: {e}")))
-        .insert_resource(Structures::load().unwrap_or_else(|e| panic!("Failed to load structures: {e}")))
+        // There is no terrain to wait for
+        .insert_state(GameState::Playing)
         .insert_resource(CreativeInventorySettings { show_air: true })
         .insert_resource(Hotbar::default())
         .insert_resource(ExplicitAirBlocks::enabled())
@@ -475,20 +221,10 @@ fn main() -> AppExit {
         .add_systems(Update, (
             draw_origin,
             draw_explicit_air,
-            handle_structure_editor_actions,
+            // A click in the same frame still edits the old structure, not the one that replaces it
+            handle_structure_editor_actions.after(ChunkSystems::Edit),
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
-}
-
-fn game_view_captured(
-    cursor: Single<&CursorOptions, With<PrimaryWindow>>,
-    inventory: Res<CreativeInventoryState>,
-) -> bool {
-    is_focused(cursor) && !inventory.open
 }
 
 fn draw_origin(mut gizmos: Gizmos) {
@@ -687,29 +423,32 @@ fn structure_editor_menu(
     Ok(())
 }
 
+/// Writes the structure in `world` to `path`, and returns the number of voxels and meshes.
+///
+/// Every position is written once: solid voxels come from the chunks, and explicit air from `air`, because it is
+/// ordinary air in the world. Explicit air inside a mesh structure is skipped, because the mesh occupies that position.
+/// Both lists are sorted by position, so saving an unchanged structure gives the same file.
 fn save_structure(
     world: &VoxelWorld,
     air: &std::collections::HashSet<WorldCoord>,
     structures: &MeshStructures,
     path: &Path,
 ) -> Result<(usize, usize), String> {
-    let mut voxels = Vec::new();
+    let mut voxels: Vec<_> = air.iter()
+        .filter(|&&pos| world.get_voxel(pos).is_some_and(|voxel| voxel.is_air()))
+        .map(|&pos| StructureVoxel {
+            pos,
+            voxel: VoxelTypeItem::Air,
+            direction: None,
+            probability: None,
+        })
+        .collect();
+
     for (chunk_coord, chunk) in &world.chunks {
         for (local, voxel) in chunk.iter() {
             // Occupied voxels are saved as part of their mesh structure
             if voxel.is_air() || voxel.is_occupied() {
                 continue;
-            }
-
-            for pos in air {
-                if world.get_voxel(*pos).is_some_and(|voxel| voxel.is_air()) {
-                    voxels.push(StructureVoxel {
-                        pos: *pos,
-                        voxel: VoxelTypeItem::Air,
-                        direction: None,
-                        probability: None,
-                    });
-                }
             }
 
             voxels.push(StructureVoxel {
@@ -823,6 +562,92 @@ fn replace_structure(
     }
 
     Ok(structure.voxels.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use bevy::ecs::world::CommandQueue;
+
+    /// Loads `structure` into an empty world, saves that with its explicit air, and loads the file.
+    fn load_and_save(structure: &Structure) -> Structure {
+        let dir = TestSaveDir::new();
+        let path = dir.path().join("structure.json");
+        let structures = MeshStructures::load().unwrap();
+        let mut ecs = World::new();
+        let mut world = VoxelWorld::from_world(&mut ecs);
+        let mut queue = CommandQueue::default();
+        let mut commands = Commands::new(&mut queue, &ecs);
+
+        let material = ChunkMaterial(Handle::default());
+        replace_structure(&mut commands, &mut world, &material, &structures, structure).unwrap();
+        let air = structure.voxels.iter()
+            .filter(|voxel| matches!(voxel.voxel, VoxelTypeItem::Air))
+            .map(|voxel| voxel.pos)
+            .collect();
+        let count = save_structure(&world, &air, &structures, &path).unwrap();
+        let saved = load_structure(&path).unwrap();
+        assert_eq!(count, (saved.voxels.len(), saved.meshes.len()));
+        saved
+    }
+
+    fn structure(voxels: &[(WorldCoord, VoxelTypeItem)]) -> Structure {
+        let voxels = voxels.iter()
+            .map(|&(pos, voxel)| StructureVoxel { pos, voxel, direction: None, probability: None })
+            .collect();
+        Structure { voxels, meshes: vec![] }
+    }
+
+    fn json(structure: &Structure) -> String {
+        serde_json::to_string_pretty(structure).unwrap()
+    }
+
+    #[test]
+    fn saving_writes_every_voxel_and_explicit_air_once() {
+        let log = VoxelTypeItem::Block(BlockType::Log);
+        // Sorted by position, and in more than one chunk
+        let house = structure(&[
+            (WorldCoord::new(-1, 0, 0), log),
+            (WorldCoord::new(-1, 1, 0), VoxelTypeItem::Air),
+            (WorldCoord::ZERO, log),
+            (WorldCoord::new(0, 1, 0), VoxelTypeItem::Air),
+            (WorldCoord::new(0, 2, 0), log),
+        ]);
+        assert_eq!(json(&load_and_save(&house)), json(&house));
+    }
+
+    #[test]
+    fn explicit_air_is_saved_without_solid_voxels() {
+        let clearing = structure(&[(WorldCoord::ZERO, VoxelTypeItem::Air)]);
+        assert_eq!(json(&load_and_save(&clearing)), json(&clearing));
+    }
+
+    /// The mesh occupies its voxels, so they are saved as the mesh only, without the explicit air that was there.
+    #[test]
+    fn explicit_air_inside_a_mesh_is_skipped() {
+        let mesh = |pos| StructureMesh { pos, mesh: "oak".into(), quarter_turns: None };
+        let mut tree = structure(&[
+            (WorldCoord::new(0, 1, 0), VoxelTypeItem::Air),
+            (WorldCoord::new(1, 0, 0), VoxelTypeItem::Air),
+        ]);
+        tree.meshes.push(mesh(WorldCoord::ZERO));
+
+        let mut expected = structure(&[(WorldCoord::new(1, 0, 0), VoxelTypeItem::Air)]);
+        expected.meshes.push(mesh(WorldCoord::ZERO));
+        assert_eq!(json(&load_and_save(&tree)), json(&expected));
+
+        // Without any voxels
+        expected.voxels.clear();
+        assert_eq!(json(&load_and_save(&expected)), json(&expected));
+    }
+
+    /// The house of the game has explicit air inside. It was saved by this editor, so it stays the same.
+    #[test]
+    fn saving_the_house_changes_nothing() {
+        let house = load_structure(&Path::new(STRUCTURE_DIR).join("house.json")).unwrap();
+        assert_eq!(json(&load_and_save(&house)), json(&house));
+    }
 }
 
 } // since22!

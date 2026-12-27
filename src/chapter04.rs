@@ -1,8 +1,10 @@
 mod chunk;
 mod coords;
 mod debug_gizmos;
+mod game_state;
 mod meshdata;
 mod player;
+mod run_conditions;
 mod scene;
 mod screenshot;
 mod settings;
@@ -11,18 +13,17 @@ use crate::{
     chunk::*,
     coords::*,
     debug_gizmos::*,
+    game_state::*,
     meshdata::*,
     player::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
     settings::*,
     voxel::*,
 };
 
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
-};
+use bevy::prelude::*;
 use bevy_inspector_egui::{
     bevy_egui::prelude::*,
     quick::WorldInspectorPlugin,
@@ -53,9 +54,10 @@ fn main() -> AppExit {
             WorldInspectorPlugin::default(),
             ScreenshotPlugin::default(),
             SettingsPlugin::default(),
-            DebugGizmosPlugin { wireframe: true, ..default() },
+            DebugGizmosPlugin { wireframe: true },
             PlayerPlugin::default(),
         ))
+        .init_state::<GameState>()
         .add_systems(Startup, (
             global_illumination.spawn(),
             chunk.spawn(),
@@ -63,13 +65,9 @@ fn main() -> AppExit {
         .run()
 }
 
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
-}
-
 fn chunk() -> impl Scene {
     let coord = ChunkCoord::new(0, 0);
-    let chunk = generate_chunk(coord);
+    let chunk = generate_chunk();
     bsn! {
         #VoxelWorld
         Transform
@@ -83,8 +81,8 @@ fn chunk() -> impl Scene {
     }
 }
 
-fn generate_chunk(coord: ChunkCoord) -> ChunkData {
-    let mut chunk = ChunkData::new(coord);
+fn generate_chunk() -> ChunkData {
+    let mut chunk = ChunkData::new();
 
     for z in 0..CHUNK_WIDTH {
         let max_y = CHUNK_HEIGHT / 2;

@@ -1,4 +1,8 @@
-use crate::*;
+use super::ChunkData;
+#[cfg(since23)]
+use crate::ChunkLight;
+#[cfg(since16)]
+use crate::PlacedStructure;
 
 use bevy::{prelude::*, tasks::Task};
 
@@ -102,7 +106,6 @@ impl ChunkGenerationPhase {
     }
 
     /// The combined neighbor padding needed for every phase to complete.
-    #[cfg(since13)]
     pub fn total_padding() -> i32 {
         let mut padding = 0;
         let mut phase = Self::Height;
@@ -143,9 +146,9 @@ impl NeighborRequirement {
 }
 
 /// Marker component for chunks that need to be checked for generation progress.
-/// This is added when the chunk's voxel data changes, and removed when a generation task is started.
-/// It is also added when the neighboring chunks progress to the next phase, meaning that this chunk
-/// may now be able to progress to the next phase as well.
+/// A [`ChunkDataChanged`] event adds it, and it is removed when the chunk is checked, also if its neighbors are not
+/// ready yet. Only the empty chunks of the structure editor (since chapter 21) spawn with the marker, without the
+/// event: they are already done, and just need a mesh.
 #[derive(Component)]
 #[component(storage = "SparseSet")]
 pub struct NeedsGenerationCheck;
@@ -154,36 +157,27 @@ pub struct NeedsGenerationCheck;
 #[derive(Component)]
 pub struct ChunkGenerationTask(pub Task<ChunkGenerationResult>);
 
-#[cfg(until15)]
+/// What a finished [`ChunkGenerationTask`] hands back to the main thread.
 pub enum ChunkGenerationResult {
-    Data(Box<ChunkData>),
-    Mesh(Mesh),
-}
-
-#[cfg(since16)]
-pub enum ChunkGenerationResult {
+    /// The voxels of the chunk after the given phase.
     Data(ChunkGenerationPhase, Box<ChunkData>),
-    #[cfg(until20)]
-    Structures(Vec<WorldCoord>),
-    #[cfg(since21)]
+    /// The structures that start in this chunk. They may reach into its neighbors, so the main thread places them.
+    #[cfg(since16)]
     Structures(Vec<PlacedStructure>),
     #[cfg(since23)]
-    Light {
-        light: ChunkLight,
-        version: u32,
-    },
+    Light { light: ChunkLight, version: u32 },
     #[cfg(until18)]
     Mesh(Mesh),
     #[cfg(since19)]
-    Mesh {
-        voxels: Mesh,
-        terrain: Mesh,
-    },
+    Mesh { voxels: Mesh, terrain: Mesh },
     #[cfg(since18)]
     Error(String),
 }
 
-/// Event triggered when the voxel data of a chunk has changed, requiring a remesh.
+/// Asks for a chunk to be checked again: it was spawned, or its voxels, light or phase changed, or those of a neighbor.
+///
+/// The step from `Mesh` to `Done` sends no event, because no phase waits for it: the neighbors only need the voxels and
+/// light of a chunk, not its mesh.
 #[derive(EntityEvent)]
 pub struct ChunkDataChanged {
     pub entity: Entity,

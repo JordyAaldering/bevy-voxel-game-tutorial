@@ -46,6 +46,7 @@ Derive serde's traits for `NoiseSettings` and everything in the configuration.
 With `#[serde(default)]` on `NoiseSettings`, the JSON only has to list what differs from the default.
 When there's no file yet, write the defaults, so there's something to edit.
 An invalid file is an error, rather than falling back to the defaults, because the terrain would no longer match the saved chunks.
+Load it in the `WorldGenPlugin` from the previous chapter.
 
 A plain `cargo run` recreates the file with the defaults every time, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit its `world.json`.
 Existing chunks are saved, so delete the `chunk_*.bin` files next to it to see the changes.
@@ -87,6 +88,7 @@ We never need to store it: not in the chunks, and not in the save files.
 
 Make a `Biome` struct with a name, its climate point (`temperature` and `humidity`), its own height `NoiseSettings`, a `surface` and `subsurface` voxel type, and a `tree_density`.
 Add more fields when you need them, not before.
+For the voxel types I already use the name `TerrainType`, which for now is just an alias of `VoxelType`; it becomes its own type in chapter 19.
 I made three biomes:
 
 - _Plains_: mild hills of grass and dirt, with some trees.

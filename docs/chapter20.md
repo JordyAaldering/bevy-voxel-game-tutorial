@@ -18,11 +18,12 @@ For now only voxels, but later chapters will add other things.
 So I define an `InventoryItem` type, which for now is just the unpacked voxel type from the previous chapter, `VoxelTypeItem`.
 It's small and `Copy`, so we can pass it around freely.
 
-We need two shared resources:
+We need three shared resources:
 
 - `Hotbar`: ten slots with an item each, and the index of the selected slot.
   I fill it with a selection of terrain types and blocks by default.
 - `HeldInventoryItem`: the item that's currently "on the cursor", picked up from the creative inventory, if any.
+- `CreativeInventoryState`: whether the creative inventory is open, which the player's input needs to know.
 
 I split the code into a `HotbarPlugin` and a `CreativeInventoryPlugin`.
 They only communicate through these resources, so either one works without the other.
@@ -49,11 +50,21 @@ Then change the place action of chapter 8: instead of always placing dirt, place
 > Our game view is rendered to an image in the editor, so the UI has to be rendered to that image too.
 > Give the UI's root node a `UiTargetCamera` with the player camera's entity; otherwise Bevy draws it on the window, behind the editor.
 
+That camera doesn't exist yet at startup, because the player only spawns once the first chunks are ready.
+So spawn the UI from an observer of `On<Add<PlayerCamera>>`, like we did in chapter 12 to render the camera into its tab.
+The new slots don't have their icons and highlight yet, so also call `hotbar.set_changed()` there; otherwise they only appear once you select another slot.
+
 ## The creative inventory
 
 Press E to open the creative inventory: a window in the centre of the screen, with a scrollable grid of every voxel type.
-While it's open, release the cursor so you can click, and don't let the player look around or break blocks.
+Spawn it hidden, from the same kind of observer as the hotbar.
+While it's open, release the cursor so you can click, and don't let the player walk, look around or break blocks.
 When it closes, capture the cursor again if it was captured before.
+
+Opening the inventory doesn't pause the game: we free the cursor ourselves, and the state stays `Playing`.
+Only let E do something `in_state(GameState::Playing)`, so you can't open the inventory while the game is paused.
+The other way around, let `toggle_cursor` ignore both Escape and clicks while the inventory is open.
+A click now picks an item instead of capturing the cursor, so if Escape did pause the game, you couldn't resume it.
 
 Clicking an item in the grid picks it up into `HeldInventoryItem`, and draw its icon at the cursor so you can see what you're holding.
 Clicking a hotbar slot while holding an item puts it in that slot.

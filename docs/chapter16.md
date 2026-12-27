@@ -34,6 +34,7 @@ I also gave each voxel an optional `direction`, for blocks that can face a certa
 It's stored, but not used yet.
 
 Load the structures at startup into a `Structures` resource, from JSON files in `assets/structures`.
+I do this in a small `WorldGenPlugin`, for everything the world generation needs to load; we'll add to it in the next chapter.
 I put my tree in `tree.json`.
 
 ## A structures phase
@@ -69,7 +70,6 @@ Skip voxels outside the world's vertical bounds.
 Because the neighbours are guaranteed to exist, a missing chunk here is a bug, so I `expect` it.
 
 The `ChunkGenerationResult` gets a new `Structures(Vec<WorldCoord>)` variant.
-I also added the phase to the `Data` variant, because more phases will soon return voxel data, and the poll system should check that the result belongs to the phase the chunk is in.
 After placing the structures, advance the phase and notify the chunk and its eight neighbours, just like after the height phase.
 
 > Placing structures on the main thread means it can't be parallelized.

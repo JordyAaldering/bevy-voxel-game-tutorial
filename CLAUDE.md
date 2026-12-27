@@ -14,11 +14,12 @@ A Bevy 0.20 voxel-game **tutorial**. Each chapter teaches one subject; `docs/cha
 - `src/chapterNN.rs` is the crate root of chapter NN; the active one is the `main` bin path in `Cargo.toml`.
 - Shared modules are gated with `sinceNN` / `untilNN` / `onlyNN` cfg flags from `build.rs`. Every past chapter must
   still build; keep each chapter's diff small. Details: `notes/design/chapter-gates.md`.
-- Chapter files hold only config, plugin wiring and the `voxel` module; logic goes in shared modules.
+- Chapter files hold only config, plugin wiring and the `voxel` module (from ch17; earlier ones also hold terrain code);
+  logic goes in shared modules.
 - New behaviour for chapter N: old code under `untilNN-1`, new under `sinceNN`, at the finest level that keeps the
   diff small.
 - Check Bevy APIs against the sources in `~/.cargo/registry/src/*/bevy*` (0.20), not memory.
-  `cool-bevy-features.md` lists recent features and which chapters use them.
+  `docs/features.md` lists recent features and which chapters use them.
 
 ## Save tokens: look things up with the scripts first
 
@@ -33,7 +34,7 @@ A Bevy 0.20 voxel-game **tutorial**. Each chapter teaches one subject; `docs/cha
 | Markdown outline / one section | `scripts/section.sh FILE ["heading"]` |
 | A term | `grep -i TERM notes/glossary.md` |
 | Do chapters compile? | `scripts/check-chapters.sh [N... \| --all] [--test]` |
-| Run chapter N (own save dir `savedata/chapterNN`) | `scripts/run-chapter.sh N [--editor] [--seconds S] [--fresh]` |
+| Run chapter N (from ch14 with its own save dir `savedata/chapterNN`) | `scripts/run-chapter.sh N [--editor] [--seconds S] [--fresh]` |
 | Render TikZ figures `docs/figures/*.tex` → `target/figures/*.svg` (book.sh does this too) | `scripts/figures.sh [--force] [NAME...]` |
 | Build / preview the book website | `scripts/book.sh [serve]` (see `notes/design/book.md`) |
 

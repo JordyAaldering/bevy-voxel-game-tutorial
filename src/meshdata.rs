@@ -1,4 +1,4 @@
-use crate::*;
+use crate::Direction;
 
 use bevy::{
     asset::RenderAssetUsages,

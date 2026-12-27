@@ -1,13 +1,15 @@
 //! Picks what the player is looking at: a voxel or a placed mesh structure.
 //!
-//! Introduced in chapter 22. It is a plain module with a `SystemParam`, used by the player input systems; it finds
-//! mesh structures through their [`PlacedMesh`] component.
+//! Introduced in chapter 22. It is a plain module with a `SystemParam`, used by `TargetFinder` in `player/target.rs`;
+//! it finds mesh structures through their [`PlacedMesh`] component.
 
-use super::*;
+use super::PlacedMesh;
+use crate::{VoxelHit, WorldCoord, find_voxel};
 
 use bevy::{
     ecs::system::SystemParam,
     picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings},
+    prelude::*,
 };
 
 /// What the player is looking at.
@@ -27,7 +29,7 @@ pub struct MeshPicker<'w, 's> {
 
 impl MeshPicker<'_, '_> {
     /// The origin of the closest mesh structure hit by the ray, and the distance to it.
-    pub fn cast(&mut self, origin: Vec3, look: Dir3, max_distance: f32) -> Option<(WorldCoord, f32)> {
+    fn cast(&mut self, origin: Vec3, look: Dir3, max_distance: f32) -> Option<(WorldCoord, f32)> {
         let Self {
             ray_cast,
             placed,

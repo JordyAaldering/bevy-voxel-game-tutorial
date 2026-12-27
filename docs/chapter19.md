@@ -28,8 +28,14 @@ For when we do need the actual type, an `unpack` function returns a regular enum
 > Rust would represent it with a separate discriminant and payload, which doesn't fit in two bytes as neatly, and we couldn't use the spare bits for other things later.
 > We'll use some of those spare bits in chapter 22.
 
+I put the packing in its own `voxel_type` module, separate from the lists of block and terrain types.
+Both lists need the same code around them: the derives, the `ALL` constant, and a `TryFrom<u16>` for `unpack`.
+A small `macro_rules!` macro can generate all of that from the enum, so adding a type only takes one line in the enum, and an entry in `voxels.json`.
+Always add new types at the end of a list, because the position in the list is the number we save.
+
 Grass, dirt, stone, the ores, sand, snow and ice are terrain; logs, leaves, bricks, cotton, glass and cactus are blocks.
 Update `voxels.json` to have a separate `blocks` and `terrain` section, so the atlas knows which enum each key belongs to.
+The structure files change as well: a voxel is now written as `{ "block": "log" }`, rather than just `"log"`.
 The new types change the chunk format, so delete old saves again.
 
 ## Two meshes per chunk
@@ -37,6 +43,14 @@ The new types change the chunk format, so delete old saves again.
 A chunk now has two meshes: the block mesh, built like before but only for blocks, and the terrain mesh, built with marching cubes.
 I put them on two child entities of the chunk, with `VoxelMesh` and `TerrainMesh` markers, and keep both entities in a `ChunkMeshes` component on the chunk.
 Both are built in the same mesh task, and the result has a variant with both meshes.
+Often, one of the two is empty: a chunk with only terrain has no block mesh.
+Bevy warns about meshes without vertices, so only give a child entity a `Mesh3d` when its mesh isn't empty, and remove it when the mesh becomes empty.
+When it gets a mesh again, insert the material together with the mesh, otherwise Bevy may not draw it.
+The chunk entity itself no longer has a mesh, so it needs an `InheritedVisibility`, just like the player in chapter 7.
+With `#[require(InheritedVisibility)]` on the `Chunk` component, Bevy adds it to every chunk automatically.
+
+The system from chapter 13 that waits for the world looks for chunks with a mesh, so let it look for chunks with a `ChunkMeshes` component instead.
+Otherwise, the game only starts once all chunks are done.
 
 The block mesher's face check needs one change: a block's face next to terrain is still drawn.
 The smooth terrain doesn't fill the whole voxel, so we'd otherwise see holes next to blocks.
@@ -57,6 +71,7 @@ Notice that the cells are offset by half a voxel from the voxels themselves: a c
 For a chunk of $W \times H \times W$ voxels, we need $(W + 1) \times (H + 1) \times (W + 1)$ samples, because the last cell on each side reaches into the neighbouring chunk.
 I give every cell to the chunk that contains its minimum corner, so a chunk only needs the samples of its north, east and north-east neighbours, never the ones on the other side.
 That way, every cell is drawn by exactly one chunk, and the borders line up.
+It also means that an edit in the corner of a chunk can change the mesh of the diagonal neighbour, so notify that chunk too.
 Samples above the world are always empty, so the top of a mountain gets a closed surface.
 
 Fill a boolean array with these samples first, rather than looking up voxels for every corner of every cell.
@@ -107,7 +122,7 @@ So the physics should collide with the same triangles we draw.
 Move the triangulation into its own module, so both the mesher and the physics can use it.
 Blocks still collide as cubes, exactly like before; terrain voxels no longer block movement that way.
 While you're at it, treat voxels in chunks that aren't ready yet as solid, rather than as air.
-Otherwise, gravity pulls the player through the world while the chunks below are still loading.
+The player already waits for the first chunks, but could still walk into a chunk that isn't ready, and gravity would then pull them through the world.
 For terrain, I cast short rays along the axis of movement through the triangles of the cells around the player:
 
 - Moving vertically, cast from the player's centre, for the feet and the head.

@@ -1,8 +1,8 @@
 //! The inventory: the items a player can hold, the hotbar and the creative inventory.
 //!
-//! Introduced in chapter 20. This root holds the item type, the resources that other code reads (`Hotbar`,
-//! `HeldInventoryItem`, `CreativeInventoryState`, `CreativeInventorySettings`) and the icon helper both plugins use.
-//! The two plugins live in their own files and only talk to each other through these resources.
+//! Introduced in chapter 20. This root holds the item type, the resources that other code uses (`Hotbar`,
+//! `CreativeInventoryState`, `CreativeInventorySettings`), and what only the two plugins share (`HeldInventoryItem` and
+//! the icon helper). The plugins live in their own files and only talk to each other through these resources.
 
 use crate::{BlockType, SharedVoxelAtlas, TerrainType, VoxelAtlasAssets, VoxelType, VoxelTypeItem};
 #[cfg(since22)]
@@ -13,6 +13,8 @@ use bevy::prelude::*;
 
 mod creative;
 mod hotbar;
+#[cfg(test)]
+mod tests;
 
 pub use creative::CreativeInventoryPlugin;
 pub use hotbar::HotbarPlugin;
@@ -43,15 +45,18 @@ pub struct CreativeInventorySettings {
     pub show_air: bool,
 }
 
+/// Whether the creative inventory is open. While it is, the player input doesn't reach the game.
 #[derive(Default, Resource)]
 pub struct CreativeInventoryState {
     pub open: bool,
     cursor_was_locked: bool,
 }
 
+/// The item on the cursor, picked up in the creative inventory and dropped in a slot of the hotbar.
 #[derive(Default, Resource)]
-pub struct HeldInventoryItem(pub Option<InventoryItem>);
+struct HeldInventoryItem(Option<InventoryItem>);
 
+/// The items in the hotbar. The player input places the selected one.
 #[derive(Resource)]
 pub struct Hotbar {
     slots: [InventoryItem; 10],

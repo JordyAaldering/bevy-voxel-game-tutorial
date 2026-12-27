@@ -39,6 +39,7 @@ A chunk that hasn't finished its height phase doesn't have meaningful voxels yet
 In chapter 8, we built meshes in background tasks.
 Now every phase runs as a task, so generalize the `MeshTask` component into a `ChunkGenerationTask`.
 The task returns a `ChunkGenerationResult` enum, with a variant for each kind of result: new voxel data, or a mesh.
+The variant with voxel data, `Data`, also holds the phase it belongs to, because more phases will soon return voxel data, and the poll system should check that the result belongs to the phase the chunk is in.
 Each chunk has at most one task at a time.
 
 The height task works on a copy of the chunk data, because it can't write into the world.
@@ -74,7 +75,8 @@ An edit during a running task works out nicely: the marker is added, but the chu
 Once the task finishes, the marker is still there, and the chunk is checked again.
 A chunk that is `Done` and gets checked simply builds a new mesh, and stays `Done`.
 
-Chain the systems in `Update`: spawn, retire and despawn chunks, poll finished tasks, and start new tasks.
+The systems that spawn, retire and despawn chunks stay in `ChunkSystems::Load`.
+Add a `ChunkSystems::Generate` set that runs after it, with two chained systems: poll finished tasks, and start new tasks.
 `NeedsRemesh` and the old meshing systems are no longer needed.
 
 ## The load radius
@@ -90,7 +92,60 @@ I compute this padding with a `total_padding` function on the phase, and add it 
 It might be better to use a separate radius for each phase, but I feel that might become cumbersome when there are many phases.
 Follow whichever approach you think is best.
 
+## Waiting for the world
+
+Generating the terrain in the background has a side effect: the player can now fall through the world when the game starts.
+Until now, a chunk had its voxels as soon as it was spawned, so there was ground below the player from the start.
+Now `get_voxel` returns `None` until the height phase is done, and for the physics that's the same as air.
+
+So let's not spawn the player until there's something to stand on.
+Add a `WorldGeneration` variant to the `GameState` from chapter 2, and make it the default instead of `Playing`.
+The physics doesn't run in this state, and the chunks don't care: they're loaded and generated in every state, also while the game is paused.
+
+### Loading chunks without a player
+
+Chunks are loaded around the player, but now there is no player yet.
+Luckily, the world only looks at the `ChunkLoadCentre`.
+Move the calculation of the player's starting position to its own function; it only needs the terrain settings, not the chunks.
+Then set the centre to that position in `OnEnter(GameState::WorldGeneration)`.
+`OnEnter` also runs for the state the game starts in, even before `PreStartup`, so don't use anything there that is only created in a startup system.
+
+The system that copies the player's position into the centre needs no changes.
+Bevy skips a system with a `Single` when there's no matching entity, so the centre stays where it is until the player exists.
+
+### When is the world ready?
+
+Add a system that only runs in `WorldGeneration`, and asks for `Playing` when the chunks around the centre have a mesh.
+That's the last phase, so by then they have their voxels too.
+We don't need to wait for all chunks; I wait for the $5 \times 5$ chunks around the centre, and the rest appears while you're already playing.
+
+Make sure that this can't wait forever.
+If you set the load radius very low, some of those chunks never get a mesh, or don't even exist.
+So also start the game when no chunk has a `ChunkGenerationTask` or a `NeedsGenerationCheck` any more: nothing is going to change, so there's no point in waiting longer.
+Run the system after `ChunkSystems::Generate`.
+Otherwise it could run before the first chunks are spawned, when there's no work left either, and the game would start right away.
+
+### Spawning the player
+
+It's tempting to spawn the player in `OnEnter(GameState::Playing)`, but that also runs after every pause, and you'd get another player each time.
+Remove the system from `Startup`, and use the `OnTransition` schedule instead, with `WorldGeneration` as the `exited` state and `Playing` as the `entered` state.
+Nothing ever goes back to `WorldGeneration`, so this happens exactly once.
+
+Also, don't run `toggle_cursor` during `WorldGeneration`, with `run_if(not(in_state(GameState::WorldGeneration)))`.
+Otherwise, a click would start the game before there's any ground, and pressing Escape and then clicking would take us to `Playing` through `Paused`, without ever spawning a player.
+
+Lastly, look for other code that expects a player.
+Most systems that use a `Single` are fine, because it makes no sense to run them without a player.
+The one to watch out for is the system that resizes the images of the editor tabs: if it's skipped because there's no player camera, the editor tab doesn't work either.
+Make that camera optional, with `Option<Single<...>>`.
+
+There's no player camera while the world is generated, so the game tab has nothing to show.
+Show a text such as "Generating world..." there instead of the image, drawn with egui, because Bevy's own UI also needs a camera.
+In the editor tab, you can watch the chunks appear.
+
 ## Checking the results
+
+When the game starts, the player should immediately stand on the ground.
 
 Use the editor to inspect the chunks around the player.
 I colour each chunk border in the chunk-border gizmo by the chunk's phase, and draw the visible radius (the load radius minus the padding) as a third circle in the spawn-radius gizmo.

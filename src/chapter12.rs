@@ -3,6 +3,7 @@ mod chunk_neighbors;
 mod coords;
 mod debug_gizmos;
 mod editor;
+mod game_state;
 mod gamemode;
 mod game_view;
 mod meshdata;
@@ -10,6 +11,7 @@ mod noise;
 mod physics;
 mod player;
 mod raycast;
+mod run_conditions;
 mod scene;
 mod screenshot;
 mod settings;
@@ -22,6 +24,7 @@ use crate::{
     coords::*,
     debug_gizmos::*,
     editor::*,
+    game_state::*,
     gamemode::*,
     game_view::*,
     meshdata::*,
@@ -29,6 +32,7 @@ use crate::{
     physics::*,
     player::*,
     raycast::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
     settings::*,
@@ -37,7 +41,7 @@ use crate::{
     voxel_world::*,
 };
 
-use bevy::{prelude::*, window::{CursorGrabMode, CursorOptions, PrimaryWindow}};
+use bevy::prelude::*;
 
 pub const CHUNK_WIDTH: usize = 32;
 pub const CHUNK_HEIGHT: usize = 64;
@@ -118,24 +122,12 @@ fn main() -> AppExit {
             PhysicsPlugin::default(),
             VoxelWorldPlugin::default(),
         ))
+        .init_state::<GameState>()
         .init_resource::<TerrainConfig>()
         .add_systems(Startup, (
             global_illumination.spawn(),
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
-}
-
-/// The game view only receives input while it has captured the cursor.
-fn game_view_captured(
-    game_viewport: Res<GameViewport>,
-    cursor: Single<&CursorOptions, With<PrimaryWindow>>,
-) -> bool {
-    game_viewport.is_active()
-        && cursor.grab_mode == CursorGrabMode::Locked
 }
 
 fn generate_chunk(chunk: &mut ChunkData, config: &TerrainConfig) {

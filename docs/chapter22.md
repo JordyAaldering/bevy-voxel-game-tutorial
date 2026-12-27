@@ -81,13 +81,17 @@ If the voxel ray finds something before the model, the player is looking at a vo
 Otherwise, they are looking at the model, and breaking it removes the structure and clears all of its occupied voxels.
 Because the voxel ray now goes through occupied voxels, we also need to check that a block is only placed in air.
 
+The `TargetFinder` from chapter 8 is the place for these two steps, because the highlight, breaking and placing all use it.
+Its `find` function now returns an enum: either a voxel, or the origin of a mesh structure.
+`MeshRayCast` is a system parameter as well, so the `TargetFinder` can use it.
+
 What happens to a tree when you dig away the ground below it?
 For now, it simply floats.
 
 ## Placing mesh structures
 
 Mesh structures appear in the creative inventory next to the voxels.
-The hotbar and inventory used to hold a `VoxelTypeItem`; now they hold an `InventoryItem`, which is either a voxel or a mesh structure.
+Until now, an `InventoryItem` was just a `VoxelTypeItem`; now it becomes an enum, which is either a voxel or a mesh structure.
 Both are small and `Copy`, because a mesh structure is referred to by its index.
 
 Biomes place mesh structures in the same way as voxel structures, so the plains now grow oak trees and the mountains grow spruce trees.
@@ -112,10 +116,10 @@ The debug gizmos have a new option, `occupied`, that draws every occupied voxel 
 1. Add `assets/meshes.json` with an oak and a spruce, and load it into a `MeshStructures` resource. Validate that every footprint fits in the offset, in every rotation.
 2. Add the occupied voxel category, with an `OriginOffset` payload of four bits per axis. It is transparent but solid, and blocks movement.
 3. Store `MeshInstance`s (key, origin, and quarter turns) in the chunk that contains their origin, and save them with the chunk.
-4. Add `place_mesh` and `remove_mesh` to the voxel world. They write and clear the occupied voxels, update the owning chunk's instances, and mark the chunk so its scenes are updated.
+4. Add `place_mesh` and `remove_mesh` to the voxel world. They write and clear the occupied voxels, update the owning chunk's instances, and mark the chunk so its scenes are updated. Add a `PlaceMesh` and a `RemoveMesh` variant to `BlockEdit` that call them.
 5. Spawn a scene for every instance under a `Mesh structures` child of the chunk. Derive the variant and random rotation from the seed and the origin.
 6. Place mesh structures from biomes, and as part of voxel structures. Voxel structures leave occupied voxels alone.
 7. Cast a ray against the models before the voxel raycast, for highlighting, breaking, and placing.
-8. Replace `VoxelTypeItem` with `InventoryItem` in the inventory and hotbar, using the preview image as the icon.
+8. Turn `InventoryItem` into an enum with a voxel and a mesh structure variant, and use the preview image as the icon of a mesh structure.
 9. Save and load mesh structures in the structure editor, and make it build for every chapter from 22 onwards.
 10. Add a debug gizmo for occupied voxels.

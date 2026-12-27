@@ -1,4 +1,4 @@
-use super::{NoiseGenerationTask, NoiseSettings, NoiseType, opensimplex2s};
+use super::{NoiseSettings, NoiseType, opensimplex2s_3d};
 
 use crate::{CHUNK_HEIGHT, CHUNK_WIDTH, ChunkCoord};
 
@@ -42,17 +42,22 @@ struct PipelineState {
     result: Option<Result<ComputePipeline, String>>,
 }
 
+/// Where 3D noise is computed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
+enum Mode {
+    /// On the GPU if possible, otherwise on the CPU.
     Auto,
+    /// On the GPU, and panic if that is not possible.
     Gpu,
     Cpu,
 }
 
+/// Compiles the noise shader, creates the [`GpuBackend`] and passes its requests to the GPU.
 #[derive(Default)]
 pub struct GpuPlugin {
+    /// Change the default to force one of the modes, for example to test it.
     #[default(Mode::Auto)]
-    pub mode: Mode,
+    mode: Mode,
 }
 
 #[derive(Resource)]
@@ -150,6 +155,22 @@ struct Job {
     started: Instant,
 }
 
+/// A pending noise batch. Dropping it abandons the request.
+pub struct NoiseGenerationTask {
+    receiver: async_channel::Receiver<Result<Vec<f32>, String>>,
+}
+
+impl NoiseGenerationTask {
+    /// Waits for the noise, in the order of `NoiseSettings::area3`.
+    pub async fn result(self) -> Result<Vec<f32>, String> {
+        self.receiver.recv().await.map_err(|error| format!("noise task stopped: {error}"))?
+    }
+}
+
+/// Computes 3D noise in the background, on the GPU or the CPU.
+///
+/// Public because the ore and cave phases of the chunk generation request their noise with [`Self::area3`]. How a
+/// request is handled is private to this file. It isn't split from the plugin, because the systems need all its fields.
 #[derive(Resource)]
 pub struct GpuBackend {
     mode: Mode,
@@ -167,6 +188,7 @@ struct Gpu {
 }
 
 impl GpuBackend {
+    /// Requests the noise of a whole chunk, like `NoiseSettings::area3`, without waiting for it.
     pub fn area3(&mut self, settings: NoiseSettings, seed: i32, coord: ChunkCoord) -> NoiseGenerationTask {
         let (sender, receiver) = async_channel::bounded(1);
         if let Some(error) = &self.failed {
@@ -292,7 +314,7 @@ impl Gpu {
                 NoiseType::OpenSimplex2S => 1,
             },
         ];
-        words.extend(opensimplex2s::GRADIENTS_3D.iter().map(|value| value.to_bits()));
+        words.extend(opensimplex2s_3d::GRADIENTS_3D.iter().map(|value| value.to_bits()));
         words.extend([
             settings.lacunarity.to_bits(),
             settings.amplitude.to_bits(),

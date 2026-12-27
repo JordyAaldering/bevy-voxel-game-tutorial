@@ -47,14 +47,38 @@ I use a maximum interaction distance of $5$ blocks.
 For visual feedback, run the raycast every frame and draw the four edges of the hit face with white gizmo lines.
 We already have a function that gives the four vertices of a quad in some direction, from the mesh builder, so we can reuse it to find the corners of the face.
 
+Breaking and placing blocks needs exactly the same raycast, so let's put it in one place.
+Bevy lets us make our own _system parameter_: a struct that derives [`SystemParam`](https://docs.rs/bevy/latest/bevy/ecs/system/trait.SystemParam.html), whose fields are system parameters themselves.
+
+```rust
+#[derive(SystemParam)]
+struct TargetFinder<'w, 's> {
+    world: Res<'w, VoxelWorld>,
+    camera: Single<'w, 's, &'static GlobalTransform, With<PlayerCamera>>,
+}
+```
+
+Give it a `find` function that runs the raycast and returns the optional hit.
+Every system that needs to know what the player is looking at can then take a `TargetFinder` as an argument.
+
 ### Breaking and placing
 
 For interaction, respond to a newly pressed mouse button with `just_pressed`, so holding the button doesn't break a block every frame.
 Left click breaks the hit voxel by replacing it with air.
 Right click places dirt in the voxel next to the hit face: the hit coordinate plus the hit direction.
-Only place it if that voxel is inside the world.
 
-Run this system under the same `is_focused` run condition as player input, so clicks intended for egui don't edit the world.
+The player code doesn't need to know how the world stores its voxels, so this system doesn't change the world itself.
+Instead, it sends a [_message_](https://docs.rs/bevy/latest/bevy/ecs/message/index.html): a value that one system writes, and other systems read.
+Create a `BlockEdit` enum that derives `Message`, with a `Break(WorldCoord)` and a `Place(WorldCoord, VoxelType)` variant, and register it with `add_message::<BlockEdit>()`.
+The player's system sends it with a `MessageWriter<BlockEdit>`, and a new system next to the `VoxelWorld` reads it with a `MessageReader<BlockEdit>` and applies the edits.
+Only apply an edit if its voxel is inside the world.
+
+We want an edit to be applied in the same frame, so the player's system has to run before the one that applies the edits.
+To order them without knowing each other's systems, we can use a [_system set_](https://docs.rs/bevy/latest/bevy/ecs/schedule/trait.SystemSet.html): a label for a group of systems.
+Create a `ChunkSystems` enum that derives `SystemSet` (and `Clone`, `Debug`, `PartialEq`, `Eq` and `Hash`, which it requires), for now with only an `Edit` variant; later chapters add more.
+Add the world's system with `.in_set(ChunkSystems::Edit)`, the player's system with `.before(ChunkSystems::Edit)`, and draw the highlight `.after` it.
+
+Run the player's system under the same `is_focused` run condition as player input, so clicks intended for egui don't edit the world.
 
 > You might also want to prevent placing a block inside the player.
 > I haven't bothered yet, so watch where you click.
@@ -62,11 +86,12 @@ Run this system under the same `is_focused` run condition as player input, so cl
 ## Refactoring chunks
 
 To edit the world, add a `set_voxel(WorldCoord, VoxelType)` function to `VoxelWorld`, the counterpart of `get_voxel`.
+The system that applies the `BlockEdit`s calls it.
 Changing the voxel data is easy, but then the chunk's mesh needs to be rebuilt.
 
 Until now, a chunk's mesh was created once, in the same loop that spawned its entity, and the world had no idea which entity belonged to which chunk.
 That makes it awkward to find and update the right mesh after an edit.
-Instead, give each chunk an ECS entity with a new `Chunk` component that holds its coordinate, and store the entity in the corresponding `ChunkData`.
+Instead, give each chunk an ECS entity with a new `Chunk` component that holds its coordinate, and store the entity, together with the coordinate, in the corresponding `ChunkData`.
 The world can then update the voxel data and immediately find the right entity.
 I make the entity an `Option`, because later chapters keep chunk data around for chunks that have no entity (yet).
 

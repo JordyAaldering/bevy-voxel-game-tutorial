@@ -1,4 +1,6 @@
 use super::ViewTarget;
+#[cfg(since13)]
+use crate::GameState;
 
 use std::any::TypeId;
 
@@ -22,11 +24,11 @@ pub(super) enum EditorTab {
 }
 
 pub(super) struct EditorTabViewer<'w> {
-    pub world: &'w mut World,
-    pub game_view: &'w mut ViewTarget,
-    pub editor_view: &'w mut ViewTarget,
-    pub selected_entities: &'w mut SelectedEntities,
-    pub selected_resource: &'w mut Option<(TypeId, String)>,
+    pub(super) world: &'w mut World,
+    pub(super) game_view: &'w mut ViewTarget,
+    pub(super) editor_view: &'w mut ViewTarget,
+    pub(super) selected_entities: &'w mut SelectedEntities,
+    pub(super) selected_resource: &'w mut Option<(TypeId, String)>,
 }
 
 impl egui_dock::TabViewer for EditorTabViewer<'_> {
@@ -48,6 +50,11 @@ impl egui_dock::TabViewer for EditorTabViewer<'_> {
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
         match tab {
+            #[cfg(since13)]
+            // The player and its camera don't exist yet, so there is no image to show
+            EditorTab::GameView if *self.world.resource::<State<GameState>>() == GameState::WorldGeneration => {
+                ui.centered_and_justified(|ui| ui.heading("Generating world..."));
+            }
             EditorTab::GameView => self.game_view.ui(ui),
             EditorTab::EditorView => self.editor_view.ui(ui),
             EditorTab::Hierarchy => {

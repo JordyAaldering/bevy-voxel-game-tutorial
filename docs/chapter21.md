@@ -24,9 +24,13 @@ path = "src/structure_editor.rs"
 
 Run it with `cargo run --bin structure_editor`.
 
+> In the repository, the editor only runs with chapter 22 or later selected.
+
 It reuses the game's player, physics, inventory, hotbar, raycasting, meshing, and block placement.
 What it doesn't need is the terrain, the docked editor from chapter 12, or the telemetry.
 Like a chapter file, the editor's main file declares the shared modules it needs and adds their plugins; it only adds a few systems of its own.
+It also repeats the lists of block and terrain types, so keep those the same as in the game.
+The game's own main file doesn't change in this chapter: the changes to the game are all in the shared modules.
 Start the player in spectator mode, so you can fly; `GameModePlugin::spectator()` does that.
 
 ### An empty world
@@ -37,6 +41,10 @@ In that mode, it spawns a few chunks around the player that are filled with air 
 
 > Using chunks for this is honestly overkill: we just need a little space to build in.
 > But it means placing, breaking, raycasting and meshing work exactly like in the game, without writing any of it again.
+
+There's also no terrain to wait for, so the editor shouldn't start in `WorldGeneration`.
+Add the state with `insert_state(GameState::Playing)` instead of `init_state`, which lets you choose the first state.
+The transition that spawns the player then never happens, so let the player plugin also spawn the player in `Startup`, but only if the game is already `in_state(GameState::Playing)` by then.
 
 ## Editing a structure
 
@@ -56,6 +64,7 @@ So the editor must be able to place air, and show where it is.
 - Add an `Air` item to the creative inventory, only in the editor (I made that a `CreativeInventorySettings` resource with a `show_air` flag).
 - Keep the positions of explicit air in a set, in an `ExplicitAirBlocks` resource.
   Placing air adds a position; placing anything else there removes it.
+  The system that applies the `BlockEdit`s is a good place to keep this set up to date, but only do it in the editor: in the game, a broken block is just air.
 - Breaking a solid voxel also turns it into explicit air, because you probably removed it on purpose.
 - Breaking explicit air removes the entry, so the position is unspecified again.
 - Draw each explicit air position as a blue wireframe box, and make the raycast hit them as if they were solid, so you can select and remove them.
@@ -66,6 +75,7 @@ A small egui menu bar at the top of the window gives us three actions: _New_, _L
 For the file dialogs, I use the [rfd](https://crates.io/crates/rfd) crate, which opens your operating system's native dialog.
 
 - Save collects every non-air voxel from the world, plus the explicit air, as positions relative to the origin, and writes them in the same JSON format as `assets/structures`.
+  Take the explicit air from the set, because in the chunks it's ordinary air.
   The first save asks for a file name; later saves overwrite the same file.
 - Load clears the world, and places the voxels of the chosen file around the origin.
 - New clears the world, and places the single log again.

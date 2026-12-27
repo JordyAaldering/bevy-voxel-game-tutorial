@@ -41,12 +41,13 @@ Deleting saves by hand gets old quickly, so I made the game take the save direct
 - `cargo run -- savedata/my-world` loads the world from that directory and saves it back there, so the next run with the same argument continues where you left off.
 - A plain `cargo run` always starts a fresh world: it deletes `savedata/world` first, and saves the new world there.
 
-Parse the argument first thing in `main`, before the app is built.
-On `--help` or an invalid argument, clap prints a message and exits, which is nicer before a window opens.
+I parse the argument in the `build` function of a new `SavePlugin`, and add it as the very first plugin, even before `DefaultPlugins`.
+Plugins are built in order, so all other plugins can then use the save directory.
+And on `--help` or an invalid argument, clap prints a message and exits, which is nicer before a window opens.
 
 Where do we keep the directory?
 Chunks are loaded and saved from plain functions on `ChunkData`, which have no access to the ECS, and the directory never changes after startup.
-So I keep it in a global [`OnceLock<PathBuf>`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), set once in `main`, with a `save_dir()` function that panics if it was never set.
+So I keep it in a global [`OnceLock<PathBuf>`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), set once by the `SavePlugin`, with a `save_dir()` function that panics if it was never set.
 Saving to a guessed location could overwrite the wrong save, so I'd rather crash.
 
 > The save format changes in later chapters, so if you follow along chapter by chapter, give each chapter its own save directory.
@@ -71,7 +72,7 @@ When do we save?
 - When the game exits, for every chunk in memory.
 
 For the second one, we need to know when the game exits.
-Bevy sends an `AppExit` message, so read it with a `MessageReader<AppExit>` in a system in the `Last` schedule.
+Bevy sends an `AppExit` message, so read it with a `MessageReader<AppExit>` in a system in the `Last` schedule; I added it to the `SavePlugin` too.
 Put the system in the `OnAppExitSystems` set: that set runs after the window sends `AppExit` when you close it, and without it the system might check before the message is sent and miss it.
 
 ## Loading chunks
@@ -90,7 +91,14 @@ A chunk that was despawned halfway through its generation continues from the pha
 
 Save the player's position, the player's rotation, and the camera's rotation in a separate `world.bin`, when the game exits.
 I convert them to plain arrays (`to_array`), so the format doesn't depend on Bevy's types.
-When spawning the player, load the file if it exists, and fall back to spawning above the terrain like before.
+The saved position becomes the starting position from the previous chapter: load the file if it exists, and fall back to a position above the terrain like before.
+Make sure to use it for the `ChunkLoadCentre` as well as for the player.
+Otherwise we'd wait for the chunks around the origin, and then spawn the player somewhere else, where there's nothing to stand on yet.
+
+What if the game exits while it's still generating the world?
+Then there is no player, so Bevy skips the system that saves on exit (it needs a `Single` for the player), and the old `world.bin` stays as it was.
+That's exactly what we want, and because I save the chunks in the same system, those aren't saved either.
+Nothing is lost, though: without a player nobody could have edited them, so we just generate them again.
 
 ## Saving settings
 

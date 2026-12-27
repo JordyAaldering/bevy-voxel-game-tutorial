@@ -1,8 +1,10 @@
 mod chunk;
 mod coords;
 mod debug_gizmos;
+mod game_state;
 mod meshdata;
 mod player;
+mod run_conditions;
 mod scene;
 mod screenshot;
 mod settings;
@@ -12,8 +14,10 @@ use crate::{
     chunk::*,
     coords::*,
     debug_gizmos::*,
+    game_state::*,
     meshdata::*,
     player::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
     settings::*,
@@ -24,7 +28,6 @@ use crate::{
 use bevy::{
     prelude::*,
     math::CompassQuadrant,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use bevy_inspector_egui::{
     bevy_egui::prelude::*,
@@ -60,15 +63,12 @@ fn main() -> AppExit {
             PlayerPlugin::default(),
             VoxelWorldPlugin::default(),
         ))
+        .init_state::<GameState>()
         .add_systems(Startup, (
             global_illumination.spawn(),
             spawn_world,
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
 }
 
 fn spawn_world(
@@ -97,7 +97,7 @@ fn spawn_world(
 }
 
 fn generate_chunk(coord: ChunkCoord) -> ChunkData {
-    let mut chunk = ChunkData::new(coord);
+    let mut chunk = ChunkData::new();
 
     for z in 0..CHUNK_WIDTH {
         let max_y = (coord.x + coord.z) as usize % CHUNK_HEIGHT;

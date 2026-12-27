@@ -85,6 +85,9 @@ That's essentially the receiving end of a channel (I use [async-channel](https:/
 On the CPU, the backend simply spawns a task that computes `area3` and sends the result.
 On the GPU, it queues a request, and the poll system sends the result once it's read back.
 
+> The wgpu types are nested so deeply that nightly Rust warns about the recursion limit here.
+> If you see that warning, add `#![recursion_limit = "256"]` at the top of your `main.rs`.
+
 The ore and cave phases now request their noise from the backend when they start, and the phase's task awaits all noise results before applying the ore or cave rules.
 If the chunk is unloaded, its task is dropped, which drops the receivers.
 The backend notices that nobody is listening any more, and skips the request, or throws away the result.

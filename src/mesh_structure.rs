@@ -9,7 +9,7 @@
 //! spawns the scenes; it reacts to the [`NeedsMeshSync`] marker that `place_mesh`/`remove_mesh` insert, and tags each
 //! scene with [`PlacedMesh`], which the `picker` module reads.
 
-use crate::*;
+use crate::{VoxelType, VoxelWorld, WorldCoord, hash01};
 
 use std::{collections::BTreeMap, fs, sync::Arc};
 
@@ -51,7 +51,7 @@ impl OriginOffset {
     }
 
     /// The offset from `cell` to `origin`.
-    pub fn between(cell: WorldCoord, origin: WorldCoord) -> Option<Self> {
+    fn between(cell: WorldCoord, origin: WorldCoord) -> Option<Self> {
         let [cx, cy, cz] = <[i32; 3]>::from(cell);
         let [ox, oy, oz] = <[i32; 3]>::from(origin);
         Self::new(ox - cx, oy - cy, oz - cz)
@@ -195,7 +195,7 @@ impl MeshStructures {
         self.keys.iter().position(|k| k == key).map(|index| MeshId(index as u16))
     }
 
-    pub fn key(&self, id: MeshId) -> &str {
+    fn key(&self, id: MeshId) -> &str {
         &self.keys[id.0 as usize]
     }
 
@@ -225,7 +225,7 @@ pub struct MeshInstance {
 impl MeshInstance {
     /// The variant and rotation are not saved, but derived from the seed and origin,
     /// so a structure looks the same wherever it is placed from.
-    pub fn variant_and_rotation(&self, structure: &MeshStructure, seed: i32) -> (usize, Quat) {
+    fn variant_and_rotation(&self, structure: &MeshStructure, seed: i32) -> (usize, Quat) {
         let variant = (random(seed, self.origin, VARIANT_SALT) * structure.variants.len() as f32) as usize;
         let yaw = match structure.rotation {
             MeshRotation::Random => random(seed, self.origin, YAW_SALT) * std::f32::consts::TAU,
@@ -323,12 +323,24 @@ impl VoxelWorld {
 }
 
 /// The scene of a placed mesh structure.
+///
+/// Public because `SunShadowPlugin` (chapter 24) lets everything below it cast shadows.
 #[derive(Component)]
 pub struct PlacedMesh {
-    pub origin: WorldCoord,
+    origin: WorldCoord,
+}
+
+/// Lets the tests of `SunShadowPlugin` spawn one, while the field stays private.
+#[cfg(all(test, since24))]
+impl Default for PlacedMesh {
+    fn default() -> Self {
+        Self {
+            origin: WorldCoord::ZERO,
+        }
+    }
 }
 
 /// Marker component for a chunk whose mesh structure scenes no longer match its data.
 #[derive(Component)]
 #[component(storage = "SparseSet")]
-pub struct NeedsMeshSync;
+struct NeedsMeshSync;

@@ -42,6 +42,7 @@ pub fn noise2(seed: i32, x: f32, z: f32) -> f32 {
 }
 
 /// 3D Voronoi noise in `[-1, 1]`.
+#[cfg(since17)]
 pub fn noise3(seed: i32, x: f32, y: f32, z: f32) -> f32 {
     let xb = x.floor() as i32;
     let yb = y.floor() as i32;

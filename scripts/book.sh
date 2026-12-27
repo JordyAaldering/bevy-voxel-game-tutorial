@@ -17,6 +17,15 @@ assemble() {
     mkdir -p "$out/src"
     find "$out/src" -mindepth 1 -delete
     cp "$root/book/book.toml" "$root/book/custom.css" "$out/"
+
+    # GoatCounter (book/analytics.hbs) goes into the <head> of every page, but only in the published book, so that
+    # local builds and previews aren't counted.
+    rm -rf "$out/theme"
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+        mkdir -p "$out/theme"
+        cp "$root/book/analytics.hbs" "$out/theme/head.hbs"
+    fi
+
     "$root/scripts/figures.sh" || return 1
     cp -r "$root/docs/img" "$out/src/img"
     cp "$root/target/figures"/*.svg "$out/src/img/"

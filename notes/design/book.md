@@ -13,6 +13,12 @@ first `# ` heading. New chapters need no registration in the book.
 `scripts/book.sh serve` rebuilds on changes and serves on localhost:3000 with a plain static server,
 because `mdbook serve` does not notice changes inside the git-ignored `target/`.
 
+## Statistics
+
+`book/analytics.hbs` holds the GoatCounter script (page views, no cookies; https://jordyaaldering.goatcounter.com).
+`scripts/book.sh` copies it to mdBook's `theme/head.hbs` only in GitHub Actions, so it is in the `<head>` of every
+published page, and local builds and previews aren't counted. To see it locally: `GITHUB_ACTIONS=true scripts/book.sh`.
+
 ## Math
 
 `$inline$` and `$$display$$` are rendered by the `mdbook-katex` preprocessor at build time

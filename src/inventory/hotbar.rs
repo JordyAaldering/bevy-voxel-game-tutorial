@@ -4,28 +4,26 @@
 //! Introduced in chapter 20. It owns the UI of the [`Hotbar`] resource; clicking a slot while an item is held (see
 //! [`HeldInventoryItem`]) puts that item in the slot.
 
-use super::*;
-use crate::{PlayerCamera, game_view_captured};
+use super::{HeldInventoryItem, Hotbar, inventory_icon};
+#[cfg(since22)]
+use crate::MeshStructures;
+use crate::{PlayerCamera, SharedVoxelAtlas, VoxelAtlasAssets, game_view_captured};
 
 use better_default::Default;
-use bevy::input::mouse::MouseWheel;
+use bevy::{input::mouse::MouseWheel, prelude::*};
 
 pub struct HotbarPlugin;
 
 impl Plugin for HotbarPlugin {
     fn build(&self, app: &mut App) {
         // `init_resource` keeps an existing resource, so this is safe next to `CreativeInventoryPlugin`.
-        app.init_resource::<Hotbar>()
-            .init_resource::<HeldInventoryItem>()
-            // `PostStartup`, so the `PlayerCamera` spawned in `Startup` exists for the hotbar UI to target.
-            .add_systems(PostStartup, spawn_hotbar)
-            .add_systems(
-                Update,
-                (
-                    (hotbar_keyboard_input, hotbar_scroll_input).run_if(game_view_captured),
-                    (update_hotbar_ui, update_hotbar_icons).after(hotbar_keyboard_input),
-                ),
-            );
+        app.init_resource::<Hotbar>().init_resource::<HeldInventoryItem>().add_observer(spawn_hotbar).add_systems(
+            Update,
+            (
+                (hotbar_keyboard_input, hotbar_scroll_input).run_if(game_view_captured),
+                (update_hotbar_ui, update_hotbar_icons).after(hotbar_keyboard_input),
+            ),
+        );
     }
 }
 
@@ -41,12 +39,16 @@ struct HotbarIcon {
     index: usize,
 }
 
+/// Spawns the UI of the hotbar when the player camera is spawned, because the UI is drawn by that camera.
 fn spawn_hotbar(
+    camera: On<Add<PlayerCamera>>,
     mut commands: Commands,
-    hotbar: Res<Hotbar>,
+    mut hotbar: ResMut<Hotbar>,
     atlas: Res<VoxelAtlasAssets>,
-    camera: Single<Entity, With<PlayerCamera>>,
 ) {
+    // The icons and the selected slot are only drawn after a change, and the new slots don't have them yet
+    hotbar.set_changed();
+
     let slots: Vec<Box<dyn Scene>> = hotbar
         .slots
         .iter()
@@ -76,7 +78,7 @@ fn spawn_hotbar(
             }) as Box<dyn Scene>
         })
         .collect();
-    let camera_entity = *camera;
+    let camera_entity = camera.entity;
 
     commands.spawn_scene(bsn! {
         UiTargetCamera(camera_entity)

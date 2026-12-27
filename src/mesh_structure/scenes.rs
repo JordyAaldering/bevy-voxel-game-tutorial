@@ -1,10 +1,13 @@
 //! `MeshStructurePlugin`: loads the mesh structure assets and keeps the scenes of each chunk in sync with its
-//! [`MeshInstance`]s.
+//! `MeshInstance`s.
 //!
 //! Introduced in chapter 22. It listens for the [`NeedsMeshSync`] marker and tags every scene it spawns with
 //! [`PlacedMesh`].
 
-use super::*;
+use super::{MeshStructures, NeedsMeshSync, PlacedMesh};
+use crate::{Chunk, VoxelWorld, WorldConfig};
+
+use bevy::prelude::*;
 
 pub struct MeshStructurePlugin;
 

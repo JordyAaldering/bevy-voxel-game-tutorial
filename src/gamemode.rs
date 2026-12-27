@@ -1,14 +1,17 @@
 use better_default::Default;
 use bevy::prelude::*;
 
+/// Inserts the [`GameMode`] resource, and switches between the modes with the F key.
 #[derive(Default)]
 pub struct GameModePlugin {
     #[default(GameMode::Survival)]
     starting_gamemode: GameMode,
 }
 
+#[cfg(since21)]
 impl GameModePlugin {
-    #[allow(dead_code)]
+    /// Starts in spectator mode, for the structure editor.
+    #[allow(dead_code, reason = "only the structure editor uses it, which is a separate binary")]
     pub fn spectator() -> Self {
         Self {
             starting_gamemode: GameMode::Spectator,
@@ -16,6 +19,9 @@ impl GameModePlugin {
     }
 }
 
+/// How the player moves: walking with gravity and collisions, or flying through everything.
+///
+/// Public, together with its two run conditions, because `PhysicsPlugin` chooses its movement system with them.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Resource)]
 pub enum GameMode {
     Survival,

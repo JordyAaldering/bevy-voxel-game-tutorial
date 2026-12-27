@@ -1,4 +1,4 @@
-#[allow(dead_code)]
+#[allow(dead_code, reason = "the viewer only samples single points")]
 mod noise;
 
 use crate::noise::{NoiseSettings, NoiseType};

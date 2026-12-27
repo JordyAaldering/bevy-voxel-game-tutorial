@@ -1,14 +1,14 @@
 use bevy::math::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Axis {
+pub(super) enum Axis {
     X,
     Y,
     Z,
 }
 
 impl Axis {
-    pub const fn get(self, v: &Vec3) -> f32 {
+    pub(super) const fn get(self, v: &Vec3) -> f32 {
         match self {
             Self::X => v.x,
             Self::Y => v.y,
@@ -16,7 +16,7 @@ impl Axis {
         }
     }
 
-    pub const fn set(self, v: &mut Vec3, value: f32) {
+    pub(super) const fn set(self, v: &mut Vec3, value: f32) {
         match self {
             Self::X => v.x = value,
             Self::Y => v.y = value,
@@ -24,7 +24,7 @@ impl Axis {
         }
     }
 
-    pub fn upd(self, v: &mut Vec3, f: impl FnOnce(f32) -> f32) {
+    pub(super) fn upd(self, v: &mut Vec3, f: impl FnOnce(f32) -> f32) {
         Self::set(self, v, f(Self::get(self, v)));
     }
 }

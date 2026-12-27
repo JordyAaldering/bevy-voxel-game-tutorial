@@ -4,6 +4,8 @@
 #[cfg(since04)]
 mod chunk_coord;
 mod direction;
+#[cfg(all(test, since04))]
+mod tests;
 #[cfg(since04)]
 mod voxel_coord;
 #[cfg(since07)]

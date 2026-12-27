@@ -1,12 +1,19 @@
-#[allow(unused_imports)]
-use crate::*;
+#[cfg(since12)]
+use crate::{
+    CHUNK_HEIGHT, CHUNK_WIDTH, ChunkSystems, Player, VoxelWorld, position_is_in_despawn_radius,
+    position_is_in_spawn_radius,
+};
+#[cfg(since22)]
+use crate::{ChunkCoord, WorldCoord};
+#[cfg(since13)]
+use crate::{ChunkGenerationPhase, chunk_load_radius};
 
 use better_default::Default;
 use bevy::{
     pbr::wireframe::{WireframeConfig, WireframePlugin},
     prelude::*,
 };
-#[allow(unused_imports)]
+#[cfg(since12)]
 use bevy_inspector_egui::prelude::*;
 
 #[derive(Default)]
@@ -14,9 +21,11 @@ pub struct DebugGizmosPlugin {
     /// Whether mesh wireframes are shown.
     pub wireframe: bool,
     /// Whether chunk borders are shown.
+    #[cfg(since12)]
     #[default(true)]
     pub chunk_borders: bool,
     /// Whether the chunk spawn radius is drawn around the player.
+    #[cfg(since12)]
     #[default(true)]
     pub chunk_spawn_radius: bool,
     /// Whether voxels occupied by mesh structures are shown, with a line to their origin.
@@ -59,7 +68,8 @@ impl Plugin for DebugGizmosPlugin {
                     draw_chunk_spawn_radius,
                     #[cfg(since22)]
                     draw_occupied_voxels,
-                ),
+                )
+                    .after(ChunkSystems::Load),
             );
     }
 }

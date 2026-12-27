@@ -1,6 +1,7 @@
 //! Tests of the mesh structure data, its packing and its placement in the voxel world.
 
 use super::*;
+use crate::{BlockType, CHUNK_WIDTH, ChunkCoord, ChunkData, ChunkGenerationPhase, StructureAsset, WorldConfig};
 
 #[test]
 fn origin_offset_survives_packing() {

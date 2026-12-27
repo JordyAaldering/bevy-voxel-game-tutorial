@@ -1,5 +1,5 @@
-#[allow(unused_imports)]
-use crate::*;
+#[cfg(since19)]
+use crate::{ChunkGenerationPhase, ChunkGenerationTask, VoxelWorld};
 
 use std::{net::SocketAddr, time::Duration};
 

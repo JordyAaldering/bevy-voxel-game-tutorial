@@ -8,6 +8,12 @@ Instead, we only generate the chunks within some distance of the player, and get
 ## Spawning chunks around the player
 
 Remove the startup system that spawned the nine chunks, and replace it with a system in `Update` that spawns the chunks around the player.
+
+The world doesn't need to know about the player for this, only around which position it should load chunks.
+Add a `ChunkLoadCentre` resource that holds that position, as an `Option<Vec2>` with the x and z coordinates, and let the player code copy the player's position into it every frame.
+It starts as `None`, and until someone sets it, we don't spawn or despawn any chunks.
+In chapter 13 we'll make use of this to load chunks before there even is a player.
+
 Find the chunk the player is standing in: add a `ChunkCoord::from_position` that floors the player's x and z and divides them by `CHUNK_WIDTH`, with `div_euclid` again for negative positions.
 Then loop over a square of chunk coordinates around that chunk, and spawn every chunk that is within the load radius and isn't loaded yet.
 I use a radius of $7$ chunks.
@@ -38,9 +44,11 @@ Use the same rounded-square shape for both, or the corners of one shape stick ou
 
 Just like the `NeedsRemesh` component, add a `NeedsDespawn` marker, also in a sparse set.
 One system marks every chunk outside the despawn radius, and removes the marker again if the player comes back in range.
-A second system then despawns the marked entities.
+A second system then despawns the marked entities, for which Bevy has a single command: `commands.despawn_all::<With<NeedsDespawn>>()`.
 Splitting it like this means other systems can react to a chunk that is about to be despawned, which we'll need once we start saving chunks.
 Chain the three systems: spawn, mark, despawn.
+Put them in a new `ChunkSystems::Load` set, and use `configure_sets` to run it after `ChunkSystems::Edit`.
+The system that updates the `ChunkLoadCentre` runs before this new set, so the world always uses the player's latest position.
 
 What about the chunk's data in the `VoxelWorld`?
 I keep it, and only clear the entity stored in the `ChunkData`.

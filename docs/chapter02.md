@@ -107,6 +107,53 @@ Then, in `toggle_cursor`, only grab the cursor if egui does not want the input.
 egui updates this resource in `PostUpdate`, so `toggle_cursor` sees the previous frame's value.
 That is fine for a click, and no explicit system ordering is needed.
 
+## Pausing the game
+
+Escape frees the cursor, but it doesn't stop the game.
+At the moment there's nothing to stop, so you won't notice any difference in this chapter.
+That changes in chapter 7: with gravity, we don't want the player to keep falling while we change a value in the inspector.
+We're working on `toggle_cursor` now anyway, so let's already make Escape pause the game, and the click that grabs the cursor resume it.
+
+Can't we just use `is_focused` for this?
+Not quite, because the cursor is also free before the first click, and later on while the player has their inventory open.
+The game should go on in both cases.
+So what the game is doing is not the same as who has the cursor, and we need to keep track of it separately.
+
+Bevy has [states](https://docs.rs/bevy/latest/bevy/state/index.html) for this.
+A state is an enum of which exactly one variant is active at a time:
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, States)]
+pub enum GameState {
+    #[default]
+    Playing,
+    Paused,
+}
+```
+
+Put it in its own `game_state` module, because more and more plugins will need it, and add it to the app with `init_state::<GameState>()`.
+Call it after adding the `DefaultPlugins`, because those contain the plugin that makes states work; otherwise the app panics.
+
+There are two ways to use a state:
+
+- With the run condition `in_state(GameState::Playing)`, a system only runs in that state.
+  That's what the physics will use.
+- A system in the `OnEnter(GameState::Paused)` schedule runs once, whenever the game enters that state.
+  There's an `OnExit` as well.
+
+To change the state, `toggle_cursor` asks for a new one through `ResMut<NextState<GameState>>`.
+The state doesn't change immediately: Bevy does that once per frame, right after `PreUpdate`.
+So if `toggle_cursor` runs in `PreUpdate`, the rest of the same frame already sees the new state; from `Update`, it's one frame later.
+
+On Escape, ask for `Paused`, and move the code that frees the cursor to a system in `OnEnter(GameState::Paused)`.
+That way, anything that pauses the game also frees the cursor.
+On a click that grabs the cursor, ask for `Playing`.
+
+Use `set_if_different` rather than `set`.
+With `set`, `OnEnter` also runs if the game already was in that state, and with every click we'd enter `Playing` again.
+
+The look and move systems can keep using `is_focused`, since they're about the cursor.
+
 ## Showing wireframes
 
 While we're adding debug tools, let's also draw the edges of every triangle.

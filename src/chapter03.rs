@@ -1,7 +1,9 @@
 mod coords;
 mod debug_gizmos;
+mod game_state;
 mod meshdata;
 mod player;
+mod run_conditions;
 mod scene;
 mod screenshot;
 mod settings;
@@ -9,17 +11,16 @@ mod settings;
 use crate::{
     coords::*,
     debug_gizmos::*,
+    game_state::*,
     meshdata::*,
     player::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
     settings::*,
 };
 
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
-};
+use bevy::prelude::*;
 use bevy_inspector_egui::{
     bevy_egui::prelude::*,
     quick::{ResourceInspectorPlugin, WorldInspectorPlugin},
@@ -34,18 +35,15 @@ fn main() -> AppExit {
             ScreenshotPlugin::default(),
             SettingsPlugin::default(),
             ResourceInspectorPlugin::<InputSettings>::default(),
-            DebugGizmosPlugin { wireframe: true, ..default() },
+            DebugGizmosPlugin { wireframe: true },
             PlayerPlugin::default(),
         ))
+        .init_state::<GameState>()
         .add_systems(Startup, (
             global_illumination.spawn(),
             voxel.spawn(),
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
 }
 
 fn voxel() -> impl Scene {

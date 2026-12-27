@@ -11,6 +11,7 @@ use view_target::ViewTarget;
 use crate::{GameViewport, PlayerCamera};
 
 use bevy::{
+    camera::CameraUpdateSystems,
     camera_controller::pan_orbit_camera::{DefaultPanOrbitCameraPlugins, SyncCameraPosition},
     image::Image,
     prelude::*,
@@ -18,9 +19,10 @@ use bevy::{
     window::PrimaryWindow,
 };
 use bevy_inspector_egui::{
+    DefaultInspectorConfigPlugin,
     bevy_egui::{
-        EguiContext, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle, EguiUserTextures,
-        PrimaryEguiContext,
+        EguiContext, EguiGlobalSettings, EguiPlugin, EguiPostUpdateSet, EguiPrimaryContextPass, EguiTextureHandle,
+        EguiUserTextures, PrimaryEguiContext,
     },
     egui,
 };
@@ -33,14 +35,20 @@ struct EditorCamera;
 impl Plugin for EditorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EditorState>()
-            .add_plugins((EguiPlugin::default(), MeshPickingPlugin, DefaultPanOrbitCameraPlugins))
+            // The config plugin teaches the inspector how to edit basic types, such as numbers and checkboxes
+            .add_plugins((EguiPlugin::default(), DefaultInspectorConfigPlugin))
+            .add_plugins((MeshPickingPlugin, DefaultPanOrbitCameraPlugins))
             .add_systems(PreStartup, configure_egui)
             .add_systems(PreStartup, setup_view_targets)
             .add_systems(Startup, spawn_editor_camera)
-            .add_systems(PostStartup, configure_game_camera)
+            .add_observer(configure_game_camera)
             .add_systems(EguiPrimaryContextPass, (show_editor, update_game_viewport.after(show_editor)))
             .add_systems(Update, (editor_camera_input.run_if(is_editor_view_visible).before(SyncCameraPosition),))
-            .add_systems(PostUpdate, (update_view_targets.after(show_editor),));
+            .add_systems(
+                PostUpdate,
+                // `EndPass` is the set in which bevy_egui runs `EguiPrimaryContextPass`, so `show_editor`
+                (update_view_targets.after(EguiPostUpdateSet::EndPass).before(CameraUpdateSystems),),
+            );
     }
 }
 
@@ -72,11 +80,11 @@ fn is_editor_view_visible(editor_state: Res<EditorState>) -> bool {
     editor_state.is_editor_view_visible()
 }
 
-fn configure_game_camera(
-    editor_state: Res<EditorState>,
-    mut target: Single<&mut bevy::camera::RenderTarget, With<PlayerCamera>>,
-) {
-    **target = editor_state.game_camera_target();
+/// Lets the game camera render to the image of its tab, as soon as it is spawned.
+///
+/// An observer and not a startup system: since chapter 13 the player spawns after the first chunks have loaded.
+fn configure_game_camera(camera: On<Add<PlayerCamera>>, editor_state: Res<EditorState>, mut commands: Commands) {
+    commands.entity(camera.entity).insert(editor_state.game_camera_target());
 }
 
 fn update_game_viewport(editor_state: Res<EditorState>, mut game_viewport: ResMut<GameViewport>) {
@@ -106,16 +114,24 @@ fn create_view_target(images: &mut Assets<Image>, egui_textures: &mut EguiUserTe
     }
 }
 
-/// Resizes each camera's image to match its tab, and disables cameras whose tab is hidden
+/// Resizes each camera's image to match its tab, and disables cameras whose tab is hidden.
+///
+/// The editor view also works without a game camera, so since chapter 13 it can show the world being generated.
+///
+/// Runs between the egui pass, which finds out how large each tab is, and the camera systems, which use the size of the
+/// image and skip disabled cameras. So a tab that becomes visible shows its camera in the same frame.
 fn update_view_targets(
     editor_state: Res<EditorState>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
-    mut game_camera: Single<&mut Camera, (With<PlayerCamera>, Without<EditorCamera>)>,
+    game_camera: Option<Single<&mut Camera, (With<PlayerCamera>, Without<EditorCamera>)>>,
     mut editor_camera: Single<&mut Camera, (With<EditorCamera>, Without<PlayerCamera>)>,
 ) {
     let scale_factor = window.scale_factor();
-    update_view_target(editor_state.get_game_view(), scale_factor, &mut images, &mut game_camera);
+    if let Some(mut game_camera) = game_camera {
+        update_view_target(editor_state.get_game_view(), scale_factor, &mut images, &mut game_camera);
+    }
+
     update_view_target(editor_state.get_editor_view(), scale_factor, &mut images, &mut editor_camera);
 }
 
@@ -134,6 +150,56 @@ fn update_view_target(view: &ViewTarget, scale_factor: f32, images: &mut Assets<
                 height: size.y,
                 depth_or_array_layers: 1,
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::any::TypeId;
+
+    use bevy::camera::RenderTarget;
+    use bevy_inspector_egui::inspector_egui_impls::InspectorEguiImpl;
+
+    /// No frame runs, so the plugin works without a window or renderer.
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Shader>()
+            .add_plugins(EditorPlugin);
+        app
+    }
+
+    /// Without the config plugin of the inspector, the values of every resource are read-only error messages.
+    #[test]
+    fn the_inspector_can_edit_numbers_and_checkboxes() {
+        let app = app();
+
+        let registry = app.world().resource::<AppTypeRegistry>().read();
+        assert!(registry.get_type_data::<InspectorEguiImpl>(TypeId::of::<f32>()).is_some());
+        assert!(registry.get_type_data::<InspectorEguiImpl>(TypeId::of::<bool>()).is_some());
+    }
+
+    /// Without the observer the game would render to the window, behind the editor.
+    #[test]
+    fn the_player_camera_renders_to_the_game_tab() {
+        let mut app = app();
+
+        let world = app.world_mut();
+        let image = world.resource::<Assets<Image>>().reserve_handle();
+        world.resource_mut::<EditorState>().set_game_view(ViewTarget {
+            image: image.clone(),
+            ..default()
+        });
+
+        let camera = world.spawn(PlayerCamera).id();
+        world.flush();
+        match world.get::<RenderTarget>(camera) {
+            Some(RenderTarget::Image(target)) => assert_eq!(target.handle, image),
+            target => panic!("the camera renders to {target:?}"),
         }
     }
 }

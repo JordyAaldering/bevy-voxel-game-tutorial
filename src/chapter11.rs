@@ -2,12 +2,14 @@ mod chunk;
 mod chunk_neighbors;
 mod coords;
 mod debug_gizmos;
+mod game_state;
 mod gamemode;
 mod meshdata;
 mod noise;
 mod physics;
 mod player;
 mod raycast;
+mod run_conditions;
 mod scene;
 mod screenshot;
 mod settings;
@@ -19,12 +21,14 @@ use crate::{
     chunk_neighbors::*,
     coords::*,
     debug_gizmos::*,
+    game_state::*,
     gamemode::*,
     meshdata::*,
     noise::*,
     physics::*,
     player::*,
     raycast::*,
+    run_conditions::*,
     scene::*,
     screenshot::*,
     settings::*,
@@ -33,10 +37,7 @@ use crate::{
     voxel_world::*,
 };
 
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
-};
+use bevy::prelude::*;
 use bevy_inspector_egui::{
     bevy_egui::prelude::*,
     quick::WorldInspectorPlugin,
@@ -122,15 +123,12 @@ fn main() -> AppExit {
             PhysicsPlugin::default(),
             VoxelWorldPlugin::default(),
         ))
+        .init_state::<GameState>()
         .init_resource::<TerrainConfig>()
         .add_systems(Startup, (
             global_illumination.spawn(),
         ))
         .run()
-}
-
-fn is_focused(cursor: Single<&CursorOptions, With<PrimaryWindow>>) -> bool {
-    cursor.grab_mode == CursorGrabMode::Locked
 }
 
 fn generate_chunk(chunk: &mut ChunkData, config: &TerrainConfig) {

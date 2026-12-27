@@ -29,10 +29,10 @@ opt-level = 3
 debug = false
 
 [dependencies]
-async-channel = "2.5.0"
-async-compat = "0.2.7"
-axum = { version = "0.8.9", features = ["ws"] }
-better_default = "1.0.5"
+async-channel = "2.5"
+async-compat = "0.2"
+axum = { version = "0.8", features = ["ws"] }
+better_default = "1.0"
 bevy = { version = "0.20.1", features = ["dynamic_linking", "pan_orbit_camera"] }
 # Must be the release made for our Bevy version. It re-exports the matching `bevy_egui` and `egui`, so use those
 # (`bevy_inspector_egui::{bevy_egui, egui}`) instead of adding them here.
@@ -40,16 +40,16 @@ bevy-inspector-egui = "0.38.0"
 # Must use the same egui version as `bevy_egui` (0.36 for Bevy 0.20), or its `egui::Ui` is a different type from ours.
 # So this is not always the latest release. After an upgrade, `cargo tree -i egui` must find only one egui version.
 egui_dock = "0.21.1"
-gif = "0.14.2"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
-log = { version = "0.4.35", features = ["max_level_debug", "release_max_level_warn"] }
+gif = "0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"] }
 rfd = "0.18.0"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.157"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
-wincode = { version = "0.6.3", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+wincode = { version = "0.6", features = ["derive"] }
 # Must be the same version as in `bevy_render` (30 for Bevy 0.20): `noise/gpu.rs` passes wgpu types to Bevy's render
 # device. Bevy re-exports most of wgpu in `bevy::render::render_resource`, but not `DeviceType`, which we also need.
 # After an upgrade, `cargo tree -i wgpu` must find only one wgpu version.
 wgpu = { version = "30.0.2", default-features = false }
-clap = { version = "4.6.10", features = ["derive"] }
+clap = { version = "4.6", features = ["derive"] }

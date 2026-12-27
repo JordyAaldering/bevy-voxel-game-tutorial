@@ -18,3 +18,9 @@ Brief record of what was built and why, in order. Input for writing mode; not th
   because those chapters register the re-mesh observer again).
 - Fixed the structure editor's light test (fixed y = 40 did not fit its 32-high chunks); docs on the `voxel_world`
   root's public items. Save directory: see `chapter14.md`; despawn-shape fix: see `chapter10.md`.
+- `LightPlugin` (`light/plugin.rs`) registers the chunk material, which moved from `sky.rs` to `light/material.rs`;
+  `sky.rs` is now only about the time of day (and the sun, ch24).
+- The time of day only advances in `GameState::Playing`; the brightness is updated in every state, so the
+  sky also matches a start time other than noon before the game is playing (retroactive, task `game-state`).
+- `TimeOfDay` is in the inspector (retroactive, task `decisions`), so its `paused` field has a use: stop the sun while the
+  game goes on. The brightness follows a change at once, also in `GameState::Paused`.

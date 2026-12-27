@@ -63,10 +63,11 @@ mkdir "$snapshot" && cp -r --reflink=auto src examples ws build.rs Cargo.toml Ca
 # Give a new slot $1 the dependencies that target/debug already has.
 prepare_slot() {
     local target="$1/target" item
-    [[ -d "$target/debug" || ! -d "$root/target/debug/deps" ]] && return 0
+    [[ -d "$target/debug" || ! -d "$root/target/debug/build" ]] && return 0
     rm -rf "$target.new"
     mkdir -p "$target.new/debug" || return 1
-    for item in .fingerprint build deps; do
+    for item in .fingerprint build deps; do  # recent versions of cargo keep everything in `build`
+        [[ -d "$root/target/debug/$item" ]] || continue
         cp -a --reflink=always "$root/target/debug/$item" "$target.new/debug/" 2>/dev/null || {
             rm -rf "$target.new"  # no copy-on-write on this disk: cargo builds the dependencies once instead
             return 0

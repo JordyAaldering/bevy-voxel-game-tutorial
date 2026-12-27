@@ -1,4 +1,14 @@
-use crate::*;
+#[cfg(since21)]
+mod placement;
+
+#[cfg(since21)]
+pub use placement::*;
+
+#[cfg(until18)]
+use crate::VoxelType;
+#[cfg(since19)]
+use crate::VoxelTypeItem;
+use crate::{Direction, WorldCoord};
 
 use std::{fs, path::Path};
 
@@ -6,8 +16,6 @@ use std::{fs, path::Path};
 use bevy::platform::collections::HashMap;
 
 use bevy::prelude::*;
-#[cfg(since21)]
-use serde::{Deserialize, Serialize};
 
 /// Structures loaded from `assets/structures`.
 #[derive(Resource)]
@@ -58,38 +66,9 @@ impl Structures {
     }
 }
 
-/// An asset that can be placed into the world.
-#[cfg(since21)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StructureAsset {
-    Voxel(String),
-    Mesh(String),
-}
-
-/// How often a structure is placed.
-#[cfg(since21)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StructurePlacementStrategy {
-    Density(f32),
-}
-
-/// A structure and the strategy that controls where it is placed in a biome.
-#[cfg(since21)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct StructurePlacement {
-    pub asset: StructureAsset,
-    pub placement: StructurePlacementStrategy,
-}
-
-/// A concrete structure placement produced for a chunk.
-#[cfg(since21)]
-#[derive(Clone, Debug)]
-pub struct PlacedStructure {
-    pub asset: StructureAsset,
-    pub origin: WorldCoord,
-}
+/// A generated structure: the origin of a tree, because trees are the only structures until chapter 21.
+#[cfg(until20)]
+pub type PlacedStructure = WorldCoord;
 
 /// Set a coordinate to air to require that space to be cleared by the structure,
 /// otherwise if there happens to be any voxels already at that position it remains.

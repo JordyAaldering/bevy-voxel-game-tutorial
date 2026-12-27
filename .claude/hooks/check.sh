@@ -5,11 +5,6 @@
 input=$(cat)
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
-# Skip when another check is switching chapters right now (Cargo.toml is temporarily changed).
-if [[ -e target/.check-chapters.lock ]] && ! flock -n target/.check-chapters.lock true; then
-    exit 0
-fi
-
 cargo fmt 2>/dev/null
 cargo fmt --manifest-path tools/chapter-src/Cargo.toml 2>/dev/null
 log=$(cargo check --all-targets --message-format short 2>&1)

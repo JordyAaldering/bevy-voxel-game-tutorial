@@ -1,4 +1,6 @@
-use crate::*;
+use crate::{NoiseSettings, NoiseType, TerrainType};
+
+use bevy::prelude::*;
 
 /// Voronoi cells are this many times wider than the largest cluster radius.
 pub const CELL_SIZE_FACTOR: f32 = 4.0;
@@ -11,9 +13,6 @@ pub const CELL_SIZE_FACTOR: f32 = 4.0;
 pub struct Ore {
     pub name: String,
     /// The voxel that replaces stone.
-    #[cfg(all(since17, until18))]
-    pub voxel: VoxelType,
-    #[cfg(since19)]
     pub voxel: TerrainType,
     /// Lowest world height (y) the ore is found at, inclusive.
     pub min_height: i32,

@@ -1,4 +1,6 @@
-use crate::*;
+#[cfg(since19)]
+use crate::{BlockType, TerrainType};
+use crate::{Direction, VoxelType};
 
 use std::{collections::BTreeSet, fs, path::Path, sync::Arc};
 
@@ -62,6 +64,7 @@ pub struct VoxelAtlas {
 pub struct VoxelAtlas {
     layout: TextureAtlasLayout,
     /// Atlas index per voxel type, used for inventory icons.
+    #[cfg(since20)]
     icons: HashMap<VoxelType, usize>,
     /// Atlas index per voxel type, variant, and direction. Air is never rendered and has no variants.
     faces: HashMap<VoxelType, Vec<[usize; 6]>>,
@@ -84,6 +87,7 @@ impl VoxelAtlas {
 
 #[cfg(since19)]
 impl VoxelAtlas {
+    #[cfg(since20)]
     pub fn icon(&self, voxel: VoxelType) -> usize {
         *self.icons.get(&voxel).expect("voxel has no atlas icon")
     }
@@ -134,36 +138,39 @@ struct VoxelSpecs {
     terrain: HashMap<TerrainType, VoxelSpec>,
 }
 
-#[cfg(until18)]
-/// Builds the atlas from the images in `assets/voxels`, as described by `voxels.json`.
-pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Image), String> {
-    let json_path = Path::new(VOXELS_DIR).join("voxels_ch15.json");
-    let json = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
-    let specs: HashMap<VoxelType, VoxelFaces> =
-        serde_json::from_str(&json).map_err(|e| format!("{}: {e}", json_path.display()))?;
+/// The image name of one face: the voxel, its variant, the direction of the face, and the name.
+type ResolvedFace = (VoxelType, usize, Direction, String);
 
-    // Resolve every face to an image name, remembering the unique names
-    let mut names = BTreeSet::new();
+/// Looks up the image name of every face of every variant of `voxel`. Fails if there are no variants, or if a face
+/// has no image.
+fn resolve_faces(voxel: VoxelType, faces: &VoxelFaces) -> Result<Vec<ResolvedFace>, String> {
+    if faces.variants().is_empty() {
+        return Err(format!("{voxel:?} has an empty list of variants in voxels.json"));
+    }
+
     let mut resolved = Vec::new();
-    for voxel in VoxelType::ALL.into_iter().filter(|v| v.is_solid()) {
-        let spec = specs.get(&voxel).ok_or_else(|| format!("no entry for {voxel:?} in voxels.json"))?;
-        if spec.variants().is_empty() {
-            return Err(format!("{voxel:?} has an empty list of variants in voxels.json"));
-        }
-
-        for (variant, face_spec) in spec.variants().iter().enumerate() {
-            for direction in Direction::ALL {
-                let name = face_spec
-                    .resolve(direction)
-                    .ok_or_else(|| format!("{voxel:?} variant {variant} has no image for its {direction:?} face"))?;
-                names.insert(name.to_owned());
-                resolved.push((voxel, variant, direction, name.to_owned()));
-            }
+    for (variant, face_spec) in faces.variants().iter().enumerate() {
+        for direction in Direction::ALL {
+            let name = face_spec
+                .resolve(direction)
+                .ok_or_else(|| format!("{voxel:?} variant {variant} has no image for its {direction:?} face"))?;
+            resolved.push((voxel, variant, direction, name.to_owned()));
         }
     }
 
+    Ok(resolved)
+}
+
+/// Loads the images with these `names` from `assets/voxels`, and packs them into one image.
+///
+/// Returns the layout, the index in that layout of each name, and the packed image. The names are a sorted set, so
+/// every image is loaded once, and always in the same order.
+fn pack_images(
+    images: &mut Assets<Image>,
+    names: BTreeSet<String>,
+) -> Result<(TextureAtlasLayout, HashMap<String, usize>, Image), String> {
     let mut loaded = Vec::new();
-    for name in &names {
+    for name in names {
         let path = Path::new(VOXELS_DIR).join(format!("{name}.png"));
         let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let image = Image::from_buffer(
@@ -184,9 +191,28 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
     }
 
     let (layout, sources, image) = builder.build().map_err(|e| format!("failed to pack atlas: {e}"))?;
+    let indices =
+        loaded.into_iter().map(|(name, handle)| (name, sources.texture_index(handle.id()).unwrap())).collect();
 
-    let indices: HashMap<&str, usize> =
-        loaded.iter().map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap())).collect();
+    Ok((layout, indices, image))
+}
+
+/// Builds the atlas from the images in `assets/voxels`, as described by `voxels_ch15.json`.
+#[cfg(until18)]
+pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Image), String> {
+    let json_path = Path::new(VOXELS_DIR).join("voxels_ch15.json");
+    let json = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
+    let specs: HashMap<VoxelType, VoxelFaces> =
+        serde_json::from_str(&json).map_err(|e| format!("{}: {e}", json_path.display()))?;
+
+    let mut resolved = Vec::new();
+    for voxel in VoxelType::ALL.into_iter().filter(|v| v.is_solid()) {
+        let spec = specs.get(&voxel).ok_or_else(|| format!("no entry for {voxel:?} in voxels.json"))?;
+        resolved.extend(resolve_faces(voxel, spec)?);
+    }
+
+    let names = resolved.iter().map(|(.., name)| name.clone()).collect();
+    let (layout, indices, image) = pack_images(images, names)?;
 
     let mut faces = vec![Vec::new(); VoxelType::ALL.len()];
     for (voxel, variant, direction, name) in resolved {
@@ -195,24 +221,21 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
             variants.resize(variant + 1, [0; 6]);
         }
 
-        variants[variant][direction as usize] = indices[name.as_str()];
+        variants[variant][direction as usize] = indices[&name];
     }
 
     Ok((VoxelAtlas { layout, faces }, image))
 }
 
-#[cfg(since19)]
 /// Builds the atlas from the images in `assets/voxels`, as described by `voxels.json`.
+#[cfg(since19)]
 pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Image), String> {
     let json_path = Path::new(VOXELS_DIR).join("voxels.json");
     let json = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
     let specs: VoxelSpecs = serde_json::from_str(&json).map_err(|e| format!("{}: {e}", json_path.display()))?;
 
-    // Resolve every face to an image name, remembering the unique names
-    let mut names = BTreeSet::new();
     let mut resolved = Vec::new();
     let mut resolved_icons = Vec::new();
-
     for (voxel, spec) in
         BlockType::ALL.into_iter().map(|block| (VoxelType::from_block(block), specs.blocks.get(&block))).chain(
             TerrainType::ALL.into_iter().map(|terrain| (VoxelType::from_terrain(terrain), specs.terrain.get(&terrain))),
@@ -222,51 +245,16 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
             return Err(format!("no entry for {voxel:?} in voxels.json"));
         };
 
-        names.insert(spec.icon.clone());
         resolved_icons.push((voxel, spec.icon.clone()));
-
-        if spec.faces.variants().is_empty() {
-            return Err(format!("{voxel:?} has an empty list of variants in voxels.json"));
-        }
-
-        for (variant, face_spec) in spec.faces.variants().iter().enumerate() {
-            for direction in Direction::ALL {
-                let name = face_spec
-                    .resolve(direction)
-                    .ok_or_else(|| format!("{voxel:?} variant {variant} has no image for its {direction:?} face"))?;
-                names.insert(name.to_owned());
-                resolved.push((voxel, variant, direction, name.to_owned()));
-            }
-        }
+        resolved.extend(resolve_faces(voxel, &spec.faces)?);
     }
 
-    let mut loaded = Vec::new();
-    for name in &names {
-        let path = Path::new(VOXELS_DIR).join(format!("{name}.png"));
-        let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let image = Image::from_buffer(
-            &bytes,
-            ImageType::Extension("png"),
-            CompressedImageFormats::NONE,
-            true,
-            ImageSampler::nearest(),
-            RenderAssetUsages::default(),
-        )
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-        loaded.push((name, images.add(image)));
-    }
+    let face_names = resolved.iter().map(|(.., name)| name.clone());
+    let icon_names = resolved_icons.iter().map(|(_, name)| name.clone());
+    let (layout, indices, image) = pack_images(images, face_names.chain(icon_names).collect())?;
 
-    let mut builder = TextureAtlasBuilder::default();
-    for (_, handle) in &loaded {
-        builder.add_texture(Some(handle.id()), images.get(handle).unwrap());
-    }
-
-    let (layout, sources, image) = builder.build().map_err(|e| format!("failed to pack atlas: {e}"))?;
-
-    let indices: HashMap<&str, usize> =
-        loaded.iter().map(|(name, handle)| (name.as_str(), sources.texture_index(handle.id()).unwrap())).collect();
-
-    let icons = resolved_icons.into_iter().map(|(voxel, name)| (voxel, indices[name.as_str()])).collect();
+    #[cfg(since20)]
+    let icons = resolved_icons.into_iter().map(|(voxel, name)| (voxel, indices[&name])).collect();
 
     let mut faces = HashMap::default();
     for (voxel, variant, direction, name) in resolved {
@@ -275,8 +263,14 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
             variants.resize(variant + 1, [0; 6]);
         }
 
-        variants[variant][direction as usize] = indices[name.as_str()];
+        variants[variant][direction as usize] = indices[&name];
     }
 
-    Ok((VoxelAtlas { layout, icons, faces }, image))
+    let atlas = VoxelAtlas {
+        layout,
+        #[cfg(since20)]
+        icons,
+        faces,
+    };
+    Ok((atlas, image))
 }
