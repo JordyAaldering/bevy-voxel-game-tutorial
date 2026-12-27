@@ -1,5 +1,6 @@
 
-> Give a man a voxel, and you feed him for a day. Teach a man to voxel, and you feed him for a lifetime.
+> Give a man a voxel, and you feed him for a day.
+> Teach a man to voxel, and you feed him for a lifetime.
 
 # Building a Voxel Game with Rust and Bevy
 

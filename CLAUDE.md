@@ -28,6 +28,7 @@ A Bevy 0.20 voxel-game **tutorial**. Each chapter teaches one subject; `docs/cha
 | Items of a file, with lines and gates | `scripts/outline.sh FILE [--chapter N]` |
 | Doc + signature of an item | `scripts/fn-doc.sh NAME \| Type::NAME [--chapter N] [--body]` |
 | What chapter N changes (gates resolved) | `scripts/chapter-diff.sh N [--stat] [-- file.rs]` |
+| Gates per file, functions with several versions, useless gates | `scripts/gate-audit.sh [--all] [FILE...]` |
 | Expanded code of chapter N | `target/chapter-src/NN/` (after chapter-diff) |
 | Markdown outline / one section | `scripts/section.sh FILE ["heading"]` |
 | A term | `grep -i TERM notes/glossary.md` |
