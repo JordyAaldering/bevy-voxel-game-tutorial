@@ -1,0 +1,5 @@
+# Nightly Rust, for the faster builds set up in `.cargo/config.toml`. The code itself also builds on stable: to use
+# that, remove this file and the lines marked "nightly" in `.cargo/config.toml`.
+[toolchain]
+channel = "nightly"
+components = ["clippy", "rustfmt"]

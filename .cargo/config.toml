@@ -1,0 +1,19 @@
+# Faster builds, based on Bevy's `.cargo/config_fast_builds.toml`.
+#
+# Linux already links with LLD by default. If you have mold (https://github.com/rui314/mold) installed, it may be faster
+# still: add "-Clink-arg=-fuse-ld=mold" to the Linux flags.
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+    "-Zshare-generics=y",  # nightly: crates reuse each other's generic code instead of compiling it again
+    "-Zthreads=0",         # nightly: type checking and borrow checking on all cores
+    "-Zcache-proc-macros", # nightly: don't run unchanged derives again
+]
+
+[target.'cfg(target_os = "macos")']
+rustflags = ["-Zshare-generics=y", "-Zthreads=0", "-Zcache-proc-macros"] # nightly
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+# nightly. Generics can't be shared on Windows together with Bevy's `dynamic_linking`.
+rustflags = ["-Zshare-generics=n", "-Zthreads=0", "-Zcache-proc-macros"]

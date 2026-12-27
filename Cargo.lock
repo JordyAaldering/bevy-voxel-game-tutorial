@@ -6589,7 +6589,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "toml",
  "wgpu",
  "wincode",
 ]
