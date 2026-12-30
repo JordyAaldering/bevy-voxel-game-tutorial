@@ -1,0 +1,83 @@
+[blocks.log]
+icon = "trunk_top"
+top = "trunk_top"
+bottom = "trunk_top"
+sides = "trunk_side"
+
+[blocks.leaves]
+icon = "leaves"
+all = "leaves"
+
+[blocks.brickgrey]
+icon = "brick_gray"
+all = "brick_gray"
+
+[blocks.brickred]
+icon = "brick_red"
+all = "brick_red"
+
+[blocks.cactus]
+icon = "cactus_top"
+top = "cactus_top"
+bottom = "cactus_inside"
+sides = "cactus_side"
+
+[blocks.cottonblue]
+icon = "cotton_blue"
+all = "cotton_blue"
+
+[blocks.cottongreen]
+icon = "cotton_green"
+all = "cotton_green"
+
+[blocks.cottonred]
+icon = "cotton_red"
+all = "cotton_red"
+
+[blocks.cottonwhite]
+icon = "cotton_tan"
+all = "cotton_tan"
+
+[blocks.glass]
+icon = "glass"
+all = "glass"
+
+[terrain.grass]
+icon = "grass"
+all = "grass"
+
+[terrain.dirt]
+icon = "dirt"
+all = "dirt"
+
+[terrain.stone]
+icon = "stone"
+all = "stone"
+
+[terrain.stonecoal]
+icon = "stone_coal"
+variants = [{ all = "stone_coal" }, { all = "stone_coal_alt" }]
+
+[terrain.stoneiron]
+icon = "stone_iron"
+variants = [{ all = "stone_iron" }, { all = "stone_iron_alt" }]
+
+[terrain.stonegold]
+icon = "stone_gold"
+variants = [{ all = "stone_gold" }, { all = "stone_gold_alt" }]
+
+[terrain.stonediamond]
+icon = "stone_diamond"
+variants = [{ all = "stone_diamond" }, { all = "stone_diamond_alt" }]
+
+[terrain.sand]
+icon = "sand"
+all = "sand"
+
+[terrain.snow]
+icon = "snow"
+all = "snow"
+
+[terrain.ice]
+icon = "ice"
+all = "ice"

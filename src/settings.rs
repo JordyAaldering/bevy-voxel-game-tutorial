@@ -57,13 +57,13 @@ mod input_settings {
         const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/savedata/settings");
 
         fn path() -> std::path::PathBuf {
-            std::path::Path::new(Self::DIR).join("camera.json")
+            std::path::Path::new(Self::DIR).join("camera.toml")
         }
 
         pub(super) fn save(&self) {
-            let result = serde_json::to_string_pretty(self)
+            let result = toml::to_string_pretty(self)
                 .map_err(|e| e.to_string())
-                .and_then(|json| crate::write_atomic(&Self::path(), json.as_bytes()).map_err(|e| e.to_string()));
+                .and_then(|toml| crate::write_atomic(&Self::path(), toml.as_bytes()).map_err(|e| e.to_string()));
             if let Err(error) = result {
                 error!("Failed to save camera settings: {error}");
             }
@@ -73,19 +73,36 @@ mod input_settings {
         pub(super) fn load() -> Self {
             use std::{fs, io};
 
-            let json = match fs::read_to_string(Self::path()) {
-                Ok(json) => json,
+            let toml = match fs::read_to_string(Self::path()) {
+                Ok(toml) => toml,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Self::default(),
                 Err(error) => {
-                    error!("Failed to read camera.json: {error}");
+                    error!("Failed to read camera.toml: {error}");
                     return Self::default();
                 }
             };
 
-            serde_json::from_str(&json).unwrap_or_else(|error| {
-                error!("Failed to parse camera.json: {error}");
+            toml::from_str(&toml).unwrap_or_else(|error| {
+                error!("Failed to parse camera.toml: {error}");
                 Self::default()
             })
         }
+    }
+
+    /// Camera settings must survive the TOML representation used by save and load.
+    #[cfg(all(test, since14))]
+    #[test]
+    fn camera_settings_round_trip_toml() {
+        assert_eq!(
+            InputSettings::path(),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("savedata/settings/camera.toml")
+        );
+        let settings = InputSettings {
+            mouse_sensitivity: 0.0075,
+            ..Default::default()
+        };
+        let toml = toml::to_string_pretty(&settings).unwrap();
+        let decoded: InputSettings = toml::from_str(&toml).unwrap();
+        assert_eq!(decoded.mouse_sensitivity, settings.mouse_sensitivity);
     }
 }

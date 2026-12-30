@@ -22,9 +22,9 @@ Code then looks clean from the chapter that introduces it, and the number of gat
 - `mod voxel` holds the whole `VoxelType` enum until ch18. From ch19 it only holds the lists of `BlockType` and
   `TerrainType`, inside the `voxel_ids!` macro of `voxel_type.rs`. That shared file has the packed `VoxelType` and
   `VoxelTypeItem`. The position in a list is the id in saved chunks: add new types at the end only.
-- When chapter NN adds a type: ch19 and later share `voxels.json` and the tables in the tests of `voxel_type.rs`. Copy
-  the old JSON for the older chapters (as `voxels_ch15.json` does for ch15–18) and gate its path in `voxel_atlas.rs`
-  and in the test `lists_match_voxels_json`, because the atlas rejects unknown keys. Put `#[cfg(sinceNN)]` before a
+- When chapter NN adds a type: ch19 and later share `voxels.toml` and the tables in the tests of `voxel_type.rs`. Copy
+  the old TOML for the older chapters (as `voxels_ch15.toml` does for ch15–18) and gate its path in `voxel_atlas.rs`
+  and in the test `lists_match_voxels_toml`, because the atlas rejects unknown keys. Put `#[cfg(sinceNN)]` before a
   new entry in the test tables.
 - Plugin order matters twice: `SavePlugin` (ch14+) is first, because it parses the command line and sets the save
   directory; `WorldGenPlugin` (ch16+) comes after it, because it loads `WorldConfig` (ch17+) from that directory. We put
@@ -38,7 +38,7 @@ Code then looks clean from the chapter that introduces it, and the number of gat
 - `src/structure_editor.rs` is a second bin, valid for ch22+: everything is inside `since22! { ... }` and a
   `#[cfg(until21)] fn main()` prints an error. The macro stays in that file, because nothing else needs a gated block
   of items: a submodule does the same with one gate. It repeats the block and terrain lists and `light_level` of the
-  chapter file (keep them in sync; a test in `voxel_type.rs` compares the lists of both bins with `voxels.json`),
+  chapter file (keep them in sync; a test in `voxel_type.rs` compares the lists of both bins with `voxels.toml`),
   calls `init_save_dir` itself instead of adding `SavePlugin`, and uses `CHUNK_WIDTH` 32, which ch23 lighting
   requires.
 - `src/noise_viewer.rs` is commented out in Cargo.toml. `examples/noise.rs` includes `opensimplex2s.rs` via `#[path]`.
@@ -112,8 +112,8 @@ All are registered with `rustc-check-cfg`, so a typo is a warning.
   - on a `mod` line of `structure_editor.rs`, for code that only the game uses. This hides nothing: the game compiles
     the same module without the `allow`;
   - on an item that only the structure editor uses, or that the text introduces before the game needs it (`unpack`).
-- Assets are frozen per chapter by file name: `voxels_ch15.json` (until18) vs `voxels.json` (since19),
-  `tree_ch16.json` vs `tree.json`.
+- Assets are frozen per chapter by file name: `voxels_ch15.toml` (until18) vs `voxels.toml` (since19),
+  `tree_ch16.toml` vs `tree.toml`.
 - Changing a shared signature (like `NoiseSettings::area2`) needs gated versions of every caller in older chapters.
   `scripts/check-chapters.sh --all` catches this.
 

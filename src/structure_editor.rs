@@ -121,7 +121,7 @@ mod voxel {
     use crate::voxel_ids;
 
     // The position in the list is the id in saved chunks, so add new types at the end.
-    // Every type also needs an entry in `assets/voxels/voxels.json`.
+    // Every type also needs an entry in `assets/voxels/voxels.toml`.
     voxel_ids! {
         /// Voxels drawn as cubes.
         pub enum BlockType {
@@ -334,7 +334,7 @@ fn handle_structure_editor_actions(
         let path = state.path.clone().or_else(|| {
             rfd::FileDialog::new()
                 .set_directory(STRUCTURE_DIR)
-                .add_filter("Structure", &["json"])
+                .add_filter("Structure", &["toml"])
                 .save_file()
         });
 
@@ -355,7 +355,7 @@ fn handle_structure_editor_actions(
     if matches!(action, StructureEditorAction::Load) {
         let Some(path) = rfd::FileDialog::new()
             .set_directory(STRUCTURE_DIR)
-            .add_filter("Structure", &["json"])
+            .add_filter("Structure", &["toml"])
             .pick_file()
         else {
             return;
@@ -480,18 +480,21 @@ fn save_structure(
     meshes.sort_by_key(|mesh| <[i32; 3]>::from(mesh.pos));
 
     let count = (voxels.len(), meshes.len());
-    let json = serde_json::to_string_pretty(&Structure { voxels, meshes })
+    let toml = toml::to_string_pretty(&Structure { voxels, meshes })
         .map_err(|error| format!("Failed to encode structure: {error}"))?;
-    let mut bytes = json.into_bytes();
-    bytes.push(b'\n');
+    let mut bytes = toml.into_bytes();
+    if !bytes.ends_with(b"\n") {
+        bytes.extend_from_slice(b"\n");
+    }
+
     write_atomic(path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(count)
 }
 
 fn load_structure(path: &Path) -> Result<Structure, String> {
-    let json = fs::read_to_string(path)
+    let toml = fs::read_to_string(path)
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    serde_json::from_str(&json)
+    toml::from_str(&toml)
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
@@ -573,7 +576,7 @@ mod tests {
     /// Loads `structure` into an empty world, saves that with its explicit air, and loads the file.
     fn load_and_save(structure: &Structure) -> Structure {
         let dir = TestSaveDir::new();
-        let path = dir.path().join("structure.json");
+        let path = dir.path().join("structure.toml");
         let structures = MeshStructures::load().unwrap();
         let mut ecs = World::new();
         let mut world = VoxelWorld::from_world(&mut ecs);
@@ -599,8 +602,8 @@ mod tests {
         Structure { voxels, meshes: vec![] }
     }
 
-    fn json(structure: &Structure) -> String {
-        serde_json::to_string_pretty(structure).unwrap()
+    fn toml(structure: &Structure) -> String {
+        toml::to_string_pretty(structure).unwrap()
     }
 
     #[test]
@@ -614,13 +617,13 @@ mod tests {
             (WorldCoord::new(0, 1, 0), VoxelTypeItem::Air),
             (WorldCoord::new(0, 2, 0), log),
         ]);
-        assert_eq!(json(&load_and_save(&house)), json(&house));
+        assert_eq!(toml(&load_and_save(&house)), toml(&house));
     }
 
     #[test]
     fn explicit_air_is_saved_without_solid_voxels() {
         let clearing = structure(&[(WorldCoord::ZERO, VoxelTypeItem::Air)]);
-        assert_eq!(json(&load_and_save(&clearing)), json(&clearing));
+        assert_eq!(toml(&load_and_save(&clearing)), toml(&clearing));
     }
 
     /// The mesh occupies its voxels, so they are saved as the mesh only, without the explicit air that was there.
@@ -635,18 +638,18 @@ mod tests {
 
         let mut expected = structure(&[(WorldCoord::new(1, 0, 0), VoxelTypeItem::Air)]);
         expected.meshes.push(mesh(WorldCoord::ZERO));
-        assert_eq!(json(&load_and_save(&tree)), json(&expected));
+        assert_eq!(toml(&load_and_save(&tree)), toml(&expected));
 
         // Without any voxels
         expected.voxels.clear();
-        assert_eq!(json(&load_and_save(&expected)), json(&expected));
+        assert_eq!(toml(&load_and_save(&expected)), toml(&expected));
     }
 
     /// The house of the game has explicit air inside. It was saved by this editor, so it stays the same.
     #[test]
     fn saving_the_house_changes_nothing() {
-        let house = load_structure(&Path::new(STRUCTURE_DIR).join("house.json")).unwrap();
-        assert_eq!(json(&load_and_save(&house)), json(&house));
+        let house = load_structure(&Path::new(STRUCTURE_DIR).join("house.toml")).unwrap();
+        assert_eq!(toml(&load_and_save(&house)), toml(&house));
     }
 }
 

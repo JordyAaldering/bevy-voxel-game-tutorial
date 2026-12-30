@@ -5,7 +5,7 @@ The chapter a module first appears in is in parentheses. Use `scripts/outline.sh
 
 - ch01 `scene.rs` (bsn scenes; `global_illumination()` until ch22, replaced by the sky in ch23; the structure editor
   still uses it), `player/`, `screenshot.rs`, `run_conditions.rs` (`is_focused`; `game_view_captured` ch12).
-- ch02 `game_state.rs` (`GameState`), `debug_gizmos.rs`, `settings.rs` (JSON in `savedata/` since ch14).
+- ch02 `game_state.rs` (`GameState`), `debug_gizmos.rs`, `settings.rs` (TOML in `savedata/` since ch14).
 - ch03 `coords/` (`Direction`; `ChunkCoord`/`VoxelCoord` ch04; `WorldCoord` ch07), `meshdata.rs` (`MeshData` quad
   builder).
 - ch04 `chunk.rs` (`ChunkData`). ch05 `voxel_world.rs` (`VoxelWorld`, `VoxelWorldPlugin`, `ChunkMaterial`;

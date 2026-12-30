@@ -28,7 +28,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **BlockType** (chapter file, ch19): voxels rendered as cubes (log, leaves, glass, cotton, ...).
 - **TerrainType** (chapter file, ch19): voxels rendered with marching cubes (grass, dirt, stone, ores).
 - **Occupied** (ch22): voxel category for voxels covered by a mesh structure; stores an `OriginOffset`.
-- **Voxel atlas** (`voxel_atlas.rs`, ch15): texture atlas (one packed image with a `TextureAtlasLayout`) built from `assets/voxels/` and the voxel JSON; replaces the fixed atlas of ch06.
+- **Voxel atlas** (`voxel_atlas.rs`, ch15): texture atlas (one packed image with a `TextureAtlasLayout`) built from `assets/voxels/` and the voxel TOML; replaces the fixed atlas of ch06.
 - **Light level** (`BlockType::light_level`, ch23): how much light an emissive block emits (`None` = no light).
 
 ## Generation
@@ -45,7 +45,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **Ore / caves** (`ore.rs`; caves: `Caves` in `biome.rs`; both applied in `voxel_world/worldgen.rs`, ch17): ores placed by height range and rarity; caves carved by noise.
 - **GPU noise** (`noise/gpu.rs`, ch18): noise evaluated in WESL compute shaders.
 - **Structure** (`structure.rs`, ch16/ch21): a voxel structure (tree, house) stamped into the world. `StructurePlacement` says where a biome places it; `PlacedStructure` is one placement. Both are in `structure/placement.rs` since ch21; in ch16–20 `PlacedStructure` is an alias of `WorldCoord`.
-- **Mesh structure** (`mesh_structure.rs`, ch22): a glTF model placed in the voxel world (trees); defined in `assets/meshes.json`. Loaded as glTF `WorldAsset` / `WorldAssetRoot` (Bevy 0.20 names for `Scene` / `SceneRoot`).
+- **Mesh structure** (`mesh_structure.rs`, ch22): a glTF model placed in the voxel world (trees); defined in `assets/meshes.toml`. Loaded as glTF `WorldAsset` / `WorldAssetRoot` (Bevy 0.20 names for `Scene` / `SceneRoot`).
 - **Footprint** (ch22): the voxels a mesh structure occupies, relative to its origin.
 - **Variant** (ch22): one of several models of a mesh structure; all variants share the footprint.
 - **OriginOffset** (`mesh_structure.rs`, ch22): 4 bits per axis in an Occupied voxel pointing back to the structure's origin voxel.
@@ -87,7 +87,7 @@ Format: `- **Term** (where, since chapter): definition.` Keep entries to one or 
 - **Editor** (`editor.rs`, `editor/`, ch12): egui_dock editor with an orbit camera; the game renders into the **game view** (`game_view.rs`), whose cursor is tracked by `GameCursor`.
 - **Telemetry** (`telemetry.rs`, ch11): axum websocket server streaming stats to `ws/telemetry.html`.
 - **Structure editor** (`src/structure_editor.rs`, ch21+): separate binary to build structures; works for ch22+ only.
-- **Save data** (ch14): chunk `.bin` files (wincode) plus `world.bin` (and `world.json` since ch17) in the save directory; settings JSON in `savedata/settings`.
+- **Save data** (ch14): chunk `.bin` files (wincode) plus `world.bin` (and `world.toml` since ch17) in the save directory; settings TOML in `savedata/settings`.
 - **Save directory** (`save_dir.rs`, ch14): where the world is loaded from and saved to; the optional command-line argument, or else the default of `SavePlugin` (`savedata/world`), which is wiped for a fresh world each run. `scripts/run-chapter.sh` uses `savedata/chapterNN`.
 - **SavePlugin** (`save/plugin.rs`, ch14): the first plugin; sets the save directory and saves the world on exit.
 - **WorldGenPlugin** (`world_gen.rs`, ch16): loads `Structures` and (ch17) `WorldConfig`; must come after `SavePlugin`.

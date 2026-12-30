@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn writing_creates_missing_directories() {
         let dir = TestSaveDir::new();
-        let path = dir.path().join("a/b/file.json");
+        let path = dir.path().join("a/b/file.toml");
         write_atomic(&path, b"old and longer").unwrap();
         write_atomic(&path, b"new").unwrap();
         assert_eq!(fs::read(path).unwrap(), b"new");

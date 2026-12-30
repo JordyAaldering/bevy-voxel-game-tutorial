@@ -105,13 +105,22 @@ fn a_step_over_a_chunk_border_ends_in_the_neighbor() {
     }
 }
 
-/// Structure files store positions as `[x, y, z]`.
+/// Structure TOML stores positions as `pos = [x, y, z]`; TOML values need a containing key.
 #[cfg(since07)]
 #[test]
-fn world_coordinates_are_json_arrays() {
+fn world_coordinates_are_toml_arrays() {
+    /// TOML wrapper for the coordinate array, which cannot be a root value.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Position {
+        pos: WorldCoord,
+    }
+
     let pos = WorldCoord::new(-1, 2, -30);
-    assert_eq!(serde_json::to_string(&pos).unwrap(), "[-1,2,-30]");
-    assert_eq!(serde_json::from_str::<WorldCoord>("[-1,2,-30]").unwrap(), pos);
+    let inline = "pos = [-1, 2, -30]\n";
+    assert_eq!(toml::from_str::<Position>(inline).unwrap().pos, pos);
+
+    let serialized = toml::to_string_pretty(&Position { pos }).unwrap();
+    assert_eq!(toml::from_str::<Position>(&serialized).unwrap().pos, pos);
 }
 
 #[cfg(since10)]

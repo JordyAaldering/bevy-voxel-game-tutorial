@@ -14,7 +14,7 @@ use crate::{BlockType, TerrainType};
 ///
 /// Write normal enums inside the macro. Each one also gets:
 ///
-/// - the derives and representation that every voxel enum needs. The JSON name of a variant is its name in lowercase.
+/// - the derives and representation that every voxel enum needs. The TOML name of a variant is its name in lowercase.
 /// - `ALL`: every variant, so that `ALL[id]` is the variant with that id.
 /// - `TryFrom<u16>`: from an id back to the variant. For an unknown id, the error names the enum without its `Type`
 ///   suffix, e.g. "Invalid block type: 99" for `BlockType`.
@@ -225,7 +225,7 @@ impl VoxelType {
 mod tests {
     use super::*;
 
-    /// The ids and names used by existing saves, structure files and `voxels.json`. Never change an entry; when you add
+    /// The ids and names used by existing saves, structure files and `voxels.toml`. Never change an entry; when you add
     /// a type at the end of its list, you can add it here too, with a `sinceNN` gate (see above).
     const BLOCKS: &[(BlockType, u16, &str)] = &[
         (BlockType::Log, 0x2000, "log"),
@@ -252,31 +252,43 @@ mod tests {
         (TerrainType::Ice, 0x4009, "ice"),
     ];
 
-    /// Checks the packed value, both save formats (wincode for chunks, JSON for structures) and unpacking of one type.
-    fn check_format(item: VoxelTypeItem, bits: u16, json: &str) {
+    /// TOML needs a top-level key, so enum serialization is checked inside this wrapper.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct VoxelValue {
+        voxel: VoxelTypeItem,
+    }
+
+    /// Checks the packed value, both save formats (wincode for chunks, TOML for structures) and unpacking of one type.
+    fn check_format(item: VoxelTypeItem, bits: u16, expected: &str) {
         let voxel: VoxelType = item.into();
         assert_eq!(voxel.0, bits, "{item:?}");
         assert_eq!(voxel.unpack(), Ok(item));
         assert_eq!(wincode::serialize(&voxel).unwrap(), bits.to_le_bytes(), "{item:?}");
         assert_eq!(wincode::deserialize::<VoxelType>(&bits.to_le_bytes()).unwrap(), voxel);
-        assert_eq!(serde_json::to_string(&item).unwrap(), json);
-        assert_eq!(serde_json::from_str::<VoxelTypeItem>(json).unwrap(), item);
+        let toml = toml::to_string_pretty(&VoxelValue { voxel: item }).unwrap();
+        assert_eq!(toml, expected);
+        assert_eq!(toml::from_str::<VoxelValue>(&toml).unwrap().voxel, item);
     }
 
     #[test]
     fn saved_ids_and_names_do_not_change() {
         assert_eq!(size_of::<VoxelType>(), 2);
-        check_format(VoxelTypeItem::Air, 0, r#""air""#);
+        check_format(VoxelTypeItem::Air, 0, "voxel = \"air\"\n");
         for &(block, bits, name) in BLOCKS {
-            check_format(VoxelTypeItem::Block(block), bits, &format!(r#"{{"block":"{name}"}}"#));
+            check_format(VoxelTypeItem::Block(block), bits, &format!("[voxel]\nblock = \"{name}\"\n"));
         }
 
         for &(terrain, bits, name) in TERRAIN {
-            check_format(VoxelTypeItem::Terrain(terrain), bits, &format!(r#"{{"terrain":"{name}"}}"#));
+            check_format(VoxelTypeItem::Terrain(terrain), bits, &format!("[voxel]\nterrain = \"{name}\"\n"));
         }
+    }
 
-        #[cfg(since22)]
-        assert_eq!(VoxelType::occupied(OriginOffset::new(1, -1, 2).unwrap()).0, 0x62F1);
+    /// Occupied voxels retain their signed origin offset in packed saves and in TOML structures.
+    #[cfg(since22)]
+    #[test]
+    fn occupied_round_trips_toml() {
+        let offset = OriginOffset::new(1, -1, 2).unwrap();
+        check_format(VoxelTypeItem::Occupied(offset), 0x62F1, "[voxel.occupied]\nx = 1\ny = -1\nz = 2\n");
     }
 
     #[test]
@@ -313,23 +325,24 @@ mod tests {
         assert_eq!(VoxelType(0x8000).unpack(), Err("Invalid voxel discriminant: 0x8000".into()));
     }
 
-    /// `voxels.json` is shared by the chapter and the structure editor, so a type that was added to only one of their
+    /// `voxels.toml` is shared by the chapter and the structure editor, so a type that was added to only one of their
     /// lists fails here.
     ///
     /// A chapter that adds a type can't just add it to this file: older chapters read it too, and their atlas rejects
-    /// unknown keys. Give those chapters a copy of the old file, like `voxels_ch15.json` for ch15-18, and gate the path
+    /// unknown keys. Give those chapters a copy of the old file, like `voxels_ch15.toml` for ch15-18, and gate the path
     /// here and in `voxel_atlas.rs`.
     #[test]
-    fn lists_match_voxels_json() {
+    fn lists_match_voxels_toml() {
         use std::collections::BTreeSet;
 
-        let json = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/voxels/voxels.json"));
-        let json: serde_json::Value = serde_json::from_str(json).unwrap();
-        let keys = |section: &str| -> BTreeSet<String> { json[section].as_object().unwrap().keys().cloned().collect() };
-        let name = |value: serde_json::Value| value.as_str().unwrap().to_owned();
+        let toml = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/voxels/voxels.toml"));
+        let toml: toml::Value = toml::from_str(toml).unwrap();
+        let keys = |section: &str| -> BTreeSet<String> {
+            toml.get(section).unwrap().as_table().unwrap().keys().cloned().collect()
+        };
 
-        let blocks: BTreeSet<_> = BlockType::ALL.iter().map(|b| name(serde_json::to_value(b).unwrap())).collect();
-        let terrain: BTreeSet<_> = TerrainType::ALL.iter().map(|t| name(serde_json::to_value(t).unwrap())).collect();
+        let blocks: BTreeSet<_> = BLOCKS.iter().map(|(_, _, name)| (*name).to_owned()).collect();
+        let terrain: BTreeSet<_> = TERRAIN.iter().map(|(_, _, name)| (*name).to_owned()).collect();
         assert_eq!(blocks, keys("blocks"));
         assert_eq!(terrain, keys("terrain"));
     }

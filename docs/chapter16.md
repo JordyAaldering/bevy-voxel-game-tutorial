@@ -11,15 +11,20 @@ A _structure_ is a group of voxels that we place together, like a tree or a hous
 We describe one as a list of voxels, each with a position relative to the structure's _origin_ and a voxel type.
 For a tree, I put the origin at the bottom of the trunk, so placing the tree at a position on the ground is straightforward.
 
-```json
-{
-  "voxels": [
-    { "pos": [0, 0, 0], "voxel": "log" },
-    { "pos": [0, 1, 0], "voxel": "log" },
-    { "pos": [-1, 1, -1], "voxel": "leaves" },
-    ...
-  ]
-}
+```toml
+[[voxels]]
+pos = [0, 0, 0]
+voxel = "log"
+
+[[voxels]]
+pos = [0, 1, 0]
+voxel = "log"
+
+[[voxels]]
+pos = [-1, 1, -1]
+voxel = "leaves"
+
+# ...
 ```
 
 Make a `Structure` struct with a list of `StructureVoxel`s, and derive serde's traits for both.
@@ -33,9 +38,9 @@ If a structure _should_ clear something, it can list an explicit `"air"` voxel.
 I also gave each voxel an optional `direction`, for blocks that can face a certain way, like a log lying on its side.
 It's stored, but not used yet.
 
-Load the structures at startup into a `Structures` resource, from JSON files in `assets/structures`.
+Load the structures at startup into a `Structures` resource, from TOML files in `assets/structures`.
 I do this in a small `WorldGenPlugin`, for everything the world generation needs to load; we'll add to it in the next chapter.
-I put my tree in `tree.json`.
+I put my tree in the frozen chapter-16 asset `tree_ch16.toml`.
 
 ## A structures phase
 

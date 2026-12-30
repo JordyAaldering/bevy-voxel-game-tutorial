@@ -41,7 +41,7 @@ impl Structures {
                 for entry in fs::read_dir(Self::DIR).map_err(|e| format!("{}: {e}", Self::DIR))? {
                     let entry = entry.map_err(|e| format!("{}: {e}", Self::DIR))?;
                     let path = entry.path();
-                    if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                    if path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
                         continue;
                     }
                     let name = path
@@ -60,10 +60,17 @@ impl Structures {
     }
 
     pub fn load_structure(name: &str) -> Result<Structure, String> {
-        let path = Path::new(Self::DIR).join(format!("{name}.json"));
-        let json = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
+        let path = Path::new(Self::DIR).join(format!("{name}.toml"));
+        let toml = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        toml::from_str(&toml).map_err(|e| format!("{}: {e}", path.display()))
     }
+}
+
+/// The gated TOML structure set for the chapter must stay deserializable.
+#[cfg(test)]
+#[test]
+fn structure_assets_are_toml_valid() {
+    Structures::load().unwrap();
 }
 
 /// A generated structure: the origin of a tree, because trees are the only structures until chapter 21.
@@ -95,7 +102,7 @@ pub struct Structure {
 pub struct StructureMesh {
     /// Offset of the mesh's origin, relative to the structure origin.
     pub pos: WorldCoord,
-    /// Key of the mesh structure in `assets/meshes.json`.
+    /// Key of the mesh structure in `assets/meshes.toml`.
     pub mesh: String,
     /// Multiples of 90 degrees, for meshes with a fixed rotation.
     #[serde(default, skip_serializing_if = "Option::is_none")]

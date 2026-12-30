@@ -34,7 +34,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync",
 - [axum](https://docs.rs/axum) is a web framework, which we use to serve the dashboard and the WebSocket.
 - [tokio](https://tokio.rs) is the async runtime that axum is built on.
 - [async-compat](https://docs.rs/async-compat) lets us run tokio-based futures on Bevy's own task pools, so we don't need to manage a separate thread or runtime ourselves.
-- [serde](https://serde.rs) and `serde_json` turn the metrics into JSON, which is easy to read in JavaScript.
+- [serde](https://serde.rs) and `serde_json` turn the metrics into JSON, which is easy to read in JavaScript. JSON stays the wire format for this browser-only telemetry boundary; editable game data uses TOML instead.
 
 Axum has a nice [WebSocket example](https://github.com/tokio-rs/axum/blob/main/examples/websockets/src/main.rs), and the documentation of [`axum::extract::ws`](https://docs.rs/axum/latest/axum/extract/ws/) explains the rest.
 

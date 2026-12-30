@@ -6,9 +6,9 @@ Brief record of what was built and why, in order. Input for writing mode; not th
   editor to `voxel_type.rs` (retroactive, task `shared-voxel-type`). The chapter file keeps what readers change: the
   lists of block and terrain types.
 - The `voxel_ids!` macro generates `ALL` and `TryFrom<u16>` from those lists, so adding a block takes one line there
-  (plus one in the editor's list and an entry in `voxels.json`).
+  (plus one in the editor's list and an entry in `voxels.toml`).
 - Tests in `voxel_type.rs` pin the ids, the save formats and the error messages, and compare the lists with
-  `voxels.json`.
+  `voxels.toml`.
 - The terrain mesh and its tests are in `chunk/terrain_mesh.rs` instead of between the older code of `chunk.rs`
   (retroactive, task `fewer-cfg-gates`).
 - A block or terrain mesh without vertices is not shown: `show_mesh` leaves out or removes the `Mesh3d` of that entity.

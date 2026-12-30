@@ -11,17 +11,19 @@ So, the voxel world needs to know which voxels a model takes up: its _footprint_
 
 ## Describing mesh structures
 
-All mesh structures are described in a single file, `assets/meshes.json`:
+All mesh structures are described in a single file, `assets/meshes.toml`:
 
-```json
-"oak": {
-  "name": "Oak",
-  "preview": "kenney-survival-kit/Previews/tree.png",
-  "variants": ["kenney-survival-kit/Models/tree.glb", "kenney-survival-kit/Models/tree-tall.glb"],
-  "scale": 3.0,
-  "rotation": "random",
-  "voxels": [[0, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0]]
-}
+```toml
+[oak]
+name = "Oak"
+preview = "kenney-survival-kit/Previews/tree.png"
+variants = [
+    "kenney-survival-kit/Models/tree.glb",
+    "kenney-survival-kit/Models/tree-tall.glb",
+]
+scale = 3.0
+rotation = "random"
+voxels = [[0, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0]]
 ```
 
 The key, `oak`, is how biomes and save files refer to it; `name` is what the player sees.
@@ -113,7 +115,7 @@ The debug gizmos have a new option, `occupied`, that draws every occupied voxel 
 
 ## Implementation steps
 
-1. Add `assets/meshes.json` with an oak and a spruce, and load it into a `MeshStructures` resource. Validate that every footprint fits in the offset, in every rotation.
+1. Add `assets/meshes.toml` with an oak and a spruce, and load it into a `MeshStructures` resource. Validate that every footprint fits in the offset, in every rotation.
 2. Add the occupied voxel category, with an `OriginOffset` payload of four bits per axis. It is transparent but solid, and blocks movement.
 3. Store `MeshInstance`s (key, origin, and quarter turns) in the chunk that contains their origin, and save them with the chunk.
 4. Add `place_mesh` and `remove_mesh` to the voxel world. They write and clear the occupied voxels, update the owning chunk's instances, and mark the chunk so its scenes are updated. Add a `PlaceMesh` and a `RemoveMesh` variant to `BlockEdit` that call them.

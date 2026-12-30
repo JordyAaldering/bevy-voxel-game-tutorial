@@ -28,7 +28,7 @@ That means we want a different format for each.
 For the first kind, we want an efficient and compact binary format.
 The popular [bincode](https://crates.io/crates/bincode) crate is sadly no longer maintained, but its readme suggests some alternatives.
 I picked [wincode](https://crates.io/crates/wincode), but pick whichever you prefer.
-For the second kind, we already use JSON with [serde](https://serde.rs), so I'll reuse that, but any similar format, like [TOML](https://crates.io/crates/toml) or [RON](https://crates.io/crates/ron), would work.
+For the second kind, I use [TOML](https://crates.io/crates/toml) with [serde](https://serde.rs). It has the same derive-based workflow, but is easier to read and edit than JSON. JSON remains specific to the browser telemetry protocol from the previous chapters; [RON](https://crates.io/crates/ron) would be another possible choice for local data.
 
 ## Where to save
 
@@ -105,7 +105,7 @@ Nothing is lost, though: without a player nobody could have edited them, so we j
 Our input settings are the second kind of data: small, and nice to edit by hand.
 Derive serde's `Serialize` and `Deserialize` for `InputSettings`, with `#[serde(default)]`, so missing fields fall back to their defaults.
 That way, adding a setting later doesn't break an existing file.
-Load the settings from a JSON file at startup, falling back to the defaults if the file is missing or invalid, and save them when the game exits, so changes you make in the inspector persist.
+Load the settings from `camera.toml` at startup, falling back to the defaults if the file is missing or invalid, and save them with `toml::to_string_pretty` when the game exits, so changes you make in the inspector persist.
 
 Settings aren't part of a world, so I keep them in `savedata/settings`, outside the save directory.
 Otherwise every fresh world would forget them.

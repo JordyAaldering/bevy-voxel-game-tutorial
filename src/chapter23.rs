@@ -49,7 +49,7 @@ mod voxel {
     use crate::voxel_ids;
 
     // The position in the list is the id in saved chunks, so add new types at the end.
-    // Every type also needs an entry in `assets/voxels/voxels.json`.
+    // Every type also needs an entry in `assets/voxels/voxels.toml`.
     voxel_ids! {
         /// Voxels drawn as cubes.
         pub enum BlockType {

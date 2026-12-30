@@ -32,7 +32,7 @@ They only communicate through these resources, so either one works without the o
 
 Each item needs an icon.
 We already have all textures in the voxel atlas, so the easiest icon is one of those textures.
-Add an `icon` key to every entry of `voxels.json` with the name of an image, for example the side of a grass block, and store the atlas index of each icon in the `VoxelAtlas`.
+Add an `icon` key to every entry of `voxels.toml` with the name of an image, for example the side of a grass block, and store the atlas index of each icon in the `VoxelAtlas`.
 
 Bevy's `ImageNode` can show a single tile of an atlas with `ImageNode::from_atlas_image`, which takes the image and a `TextureAtlas` with the layout handle and the index.
 That means the atlas image and layout must be assets, so in the material setup, also add the layout to `Assets<TextureAtlasLayout>`, and keep both handles in a resource.

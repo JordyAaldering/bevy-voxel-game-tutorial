@@ -27,15 +27,24 @@ Every voxel of every chunk is stored as one, and fields would blow up the memory
 Anything else we want to know about a voxel type, like its textures, belongs in a table indexed by the type: `voxel as usize`.
 For that, it's handy to have a `VoxelType::ALL` constant that lists all variants.
 
-## Describing the faces in JSON
+## Describing the faces in TOML
 
-Rather than hardcoding which texture each face uses, describe it in a JSON file, `assets/voxels/voxels.json`, next to the images.
+Rather than hardcoding which texture each face uses, describe it in a TOML file, `assets/voxels/voxels_ch15.toml`, next to the images.
 (Good thing we just implemented serialization...)
 
-```json
-"grass": { "top": "grass", "bottom": "dirt", "sides": "dirt_grass" },
-"dirt":  { "all": "dirt" },
-"log":   { "top": "trunk_top", "bottom": "trunk_top", "sides": "trunk_side" }
+```toml
+[grass]
+top = "grass"
+bottom = "dirt"
+sides = "dirt_grass"
+
+[dirt]
+all = "dirt"
+
+[log]
+top = "trunk_top"
+bottom = "trunk_top"
+sides = "trunk_side"
 ```
 
 The keys are `all`, `top`, `bottom`, `sides`, `front`, `back`, `left` and `right`, and the values are image names without the `.png` extension.
@@ -44,8 +53,9 @@ The most specific key wins: the face itself, then `sides` for the four side face
 Some blocks have alternative looks, like the two kinds of coal ore in my texture pack.
 Instead of a face description, such a voxel lists `variants`, each of which is a regular face description:
 
-```json
-"stonecoal": { "variants": [ { "all": "stone_coal" }, { "all": "stone_coal_alt" } ] }
+```toml
+[stonecoal]
+variants = [{ all = "stone_coal" }, { all = "stone_coal_alt" }]
 ```
 
 Variants are a property of the texture, not of the voxel type.
@@ -59,7 +69,7 @@ Use the same variant for all faces of a voxel, so a block never mixes looks.
 
 ### Parsing it with serde
 
-Derive `Deserialize` for `VoxelType`, with `#[serde(rename_all = "lowercase")]`, so the JSON keys map directly onto the variants.
+Derive `Deserialize` for `VoxelType`, with `#[serde(rename_all = "lowercase")]`, so the TOML table keys map directly onto the variants.
 Also derive `Hash` and `Eq`, so it can be the key of a map.
 
 The face description becomes a `FaceSpec` struct, with an `Option<String>` field per key.
@@ -68,13 +78,13 @@ Give it a `resolve(direction)` function, which picks the most specific entry for
 
 An entry is either a face description, or a list of variants.
 That's an [untagged enum](https://serde.rs/enum-representations.html#untagged) in serde: it tries each variant in order, and picks the first one that fits.
-The whole file is then a `HashMap<VoxelType, ...>`.
+The whole file is then a `HashMap<VoxelType, ...>`. In chapter 19, this table is split into `blocks` and `terrain` and moves to `voxels.toml`.
 
 ## Building the atlas
 
 At startup, in the same system that creates the chunk material:
 
-1. Read and parse the JSON file.
+1. Read and parse `voxels_ch15.toml` with `toml::from_str`.
 2. For every solid voxel type, every variant, and every direction, resolve the image name.
    A missing voxel type or face is an error.
    Collect the unique names in a `BTreeSet`, which gives them a deterministic order.
@@ -95,5 +105,5 @@ Use the atlas image as the material's `base_color_texture`, instead of the sprit
 
 The mesh tasks need the atlas too, so I store it in a resource as an `Arc<VoxelAtlas>`, and give each task a clone of the `Arc` rather than of the whole atlas.
 
-Errors in the JSON or missing images are mistakes in our assets, not something a player can fix.
+Errors in the TOML or missing images are mistakes in our assets, not something a player can fix.
 I return them as a `Result` with a descriptive message, and panic with it at startup, so I immediately know what's wrong.

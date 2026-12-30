@@ -41,14 +41,14 @@ If you continue a world with a save directory, delete its `chunk_*.bin` files.
 So far, the terrain settings lived in a `TerrainConfig` resource with a seed and some noise settings.
 We're about to get a lot more settings, so replace it with a `WorldConfig` resource that holds everything: the seed, the climate, the caves, the ores, and the biomes.
 
-Every world should be able to have its own settings, so I save the configuration as `world.json` in the save directory, next to the chunks.
+Every world should be able to have its own settings, so I save the configuration as `world.toml` in the save directory, next to the chunks.
 Derive serde's traits for `NoiseSettings` and everything in the configuration.
-With `#[serde(default)]` on `NoiseSettings`, the JSON only has to list what differs from the default.
+With `#[serde(default)]` on `NoiseSettings`, the TOML only has to list what differs from the default.
 When there's no file yet, write the defaults, so there's something to edit.
 An invalid file is an error, rather than falling back to the defaults, because the terrain would no longer match the saved chunks.
 Load it in the `WorldGenPlugin` from the previous chapter.
 
-A plain `cargo run` recreates the file with the defaults every time, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit its `world.json`.
+A plain `cargo run` recreates the file with the defaults every time, so to experiment, pass a save directory (`cargo run -- savedata/my-world`) and edit its `world.toml`.
 Existing chunks are saved, so delete the `chunk_*.bin` files next to it to see the changes.
 
 ## Caves
@@ -162,4 +162,4 @@ Some ideas:
 - Caves carve out only a small part of the underground.
 - All biomes occur somewhere, and the height never jumps more than a few blocks between neighbouring columns.
 - Every ore occurs, never outside its height range, and rarer ores are less common.
-- The configuration survives a round trip through JSON.
+- The configuration survives a round trip through TOML.

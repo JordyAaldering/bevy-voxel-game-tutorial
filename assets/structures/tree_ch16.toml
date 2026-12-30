@@ -1,0 +1,43 @@
+[[voxels]]
+pos = [0, 0, 0]
+voxel = "log"
+
+[[voxels]]
+pos = [0, 1, 0]
+voxel = "log"
+
+[[voxels]]
+pos = [-1, 1, -1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [-1, 1, 0]
+voxel = "leaves"
+
+[[voxels]]
+pos = [-1, 1, 1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [0, 1, -1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [0, 1, 1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [1, 1, -1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [1, 1, 0]
+voxel = "leaves"
+
+[[voxels]]
+pos = [1, 1, 1]
+voxel = "leaves"
+
+[[voxels]]
+pos = [0, 2, 0]
+voxel = "leaves"

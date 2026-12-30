@@ -26,3 +26,5 @@ Brief record of what was built and why, in order. Input for writing mode; not th
   gate on its `mod` line (retroactive, task `fewer-cfg-gates`).
 - `SunShadowCaster` is removed: only its tests used it. The sync system now only looks at new `Mesh3d` entities below a
   `PlacedMesh` (task `decisions`).
+
+- All hand-edited and generated non-telemetry data now uses TOML, from chapter-introduction paths and frozen assets through settings, world config, atlas, structure, mesh, and editor I/O; this keeps local files readable and removes non-telemetry JSON without changing telemetry or chapter gates.

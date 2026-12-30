@@ -99,7 +99,7 @@ impl VoxelAtlas {
     }
 }
 
-/// Describes which image is used on each face of a voxel, as found in `voxels.json`.
+/// Describes which image is used on each face of a voxel, as found in `voxels_ch15.toml` or `voxels.toml`.
 /// More specific faces take precedence: `front`/`back`/`left`/`right`, then
 /// `sides` (horizontal faces only) or `top`/`bottom`, then `all`.
 #[derive(Default, serde::Deserialize)]
@@ -145,7 +145,7 @@ type ResolvedFace = (VoxelType, usize, Direction, String);
 /// has no image.
 fn resolve_faces(voxel: VoxelType, faces: &VoxelFaces) -> Result<Vec<ResolvedFace>, String> {
     if faces.variants().is_empty() {
-        return Err(format!("{voxel:?} has an empty list of variants in voxels.json"));
+        return Err(format!("{voxel:?} has an empty list of variants in the voxel atlas specification"));
     }
 
     let mut resolved = Vec::new();
@@ -197,17 +197,43 @@ fn pack_images(
     Ok((layout, indices, image))
 }
 
-/// Builds the atlas from the images in `assets/voxels`, as described by `voxels_ch15.json`.
+/// TOML schema checks for the chapter-gated voxel atlas specifications.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The frozen pre-category atlas must retain the raw voxel-key TOML representation.
+    #[cfg(until18)]
+    #[test]
+    fn frozen_voxel_spec_is_toml_valid() {
+        let toml = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/voxels/voxels_ch15.toml"));
+        let specs: HashMap<VoxelType, VoxelFaces> = toml::from_str(toml).unwrap();
+        assert!(VoxelType::ALL.into_iter().filter(|voxel| voxel.is_solid()).all(|voxel| specs.contains_key(&voxel)));
+    }
+
+    /// The split block and terrain atlas must deserialize with category-aware TOML tables.
+    #[cfg(since19)]
+    #[test]
+    fn split_voxel_spec_is_toml_valid() {
+        let toml = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/voxels/voxels.toml"));
+        let specs: VoxelSpecs = toml::from_str(toml).unwrap();
+        assert!(BlockType::ALL.into_iter().all(|block| specs.blocks.contains_key(&block)));
+        assert!(TerrainType::ALL.into_iter().all(|terrain| specs.terrain.contains_key(&terrain)));
+    }
+}
+
+/// Builds the atlas from the images in `assets/voxels`, as described by `voxels_ch15.toml`.
 #[cfg(until18)]
 pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Image), String> {
-    let json_path = Path::new(VOXELS_DIR).join("voxels_ch15.json");
-    let json = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
+    let toml_path = Path::new(VOXELS_DIR).join("voxels_ch15.toml");
+    let toml = fs::read_to_string(&toml_path).map_err(|e| format!("{}: {e}", toml_path.display()))?;
     let specs: HashMap<VoxelType, VoxelFaces> =
-        serde_json::from_str(&json).map_err(|e| format!("{}: {e}", json_path.display()))?;
+        toml::from_str(&toml).map_err(|e| format!("{}: {e}", toml_path.display()))?;
 
     let mut resolved = Vec::new();
     for voxel in VoxelType::ALL.into_iter().filter(|v| v.is_solid()) {
-        let spec = specs.get(&voxel).ok_or_else(|| format!("no entry for {voxel:?} in voxels.json"))?;
+        let spec =
+            specs.get(&voxel).ok_or_else(|| format!("no entry for {voxel:?} in the voxel atlas specification"))?;
         resolved.extend(resolve_faces(voxel, spec)?);
     }
 
@@ -227,12 +253,12 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
     Ok((VoxelAtlas { layout, faces }, image))
 }
 
-/// Builds the atlas from the images in `assets/voxels`, as described by `voxels.json`.
+/// Builds the atlas from the images in `assets/voxels`, as described by `voxels.toml`.
 #[cfg(since19)]
 pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Image), String> {
-    let json_path = Path::new(VOXELS_DIR).join("voxels.json");
-    let json = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
-    let specs: VoxelSpecs = serde_json::from_str(&json).map_err(|e| format!("{}: {e}", json_path.display()))?;
+    let toml_path = Path::new(VOXELS_DIR).join("voxels.toml");
+    let toml = fs::read_to_string(&toml_path).map_err(|e| format!("{}: {e}", toml_path.display()))?;
+    let specs: VoxelSpecs = toml::from_str(&toml).map_err(|e| format!("{}: {e}", toml_path.display()))?;
 
     let mut resolved = Vec::new();
     let mut resolved_icons = Vec::new();
@@ -242,7 +268,7 @@ pub fn build_voxel_atlas(images: &mut Assets<Image>) -> Result<(VoxelAtlas, Imag
         )
     {
         let Some(spec) = spec else {
-            return Err(format!("no entry for {voxel:?} in voxels.json"));
+            return Err(format!("no entry for {voxel:?} in the voxel atlas specification"));
         };
 
         resolved_icons.push((voxel, spec.icon.clone()));

@@ -67,7 +67,7 @@ pub struct Caves {
     pub threshold: f32,
 }
 
-/// Settings of a single world, stored in `world.json` next to its chunks.
+/// Settings of a single world, stored in `world.toml` next to its chunks.
 #[derive(Clone, Debug, Resource, Serialize, Deserialize)]
 pub struct WorldConfig {
     pub seed: i32,
@@ -91,7 +91,7 @@ pub struct Column {
 
 impl WorldConfig {
     fn path() -> PathBuf {
-        save_dir().join("world.json")
+        save_dir().join("world.toml")
     }
 
     /// Writes the default configuration if there is none yet, so it can be edited afterwards.
@@ -99,11 +99,11 @@ impl WorldConfig {
     pub fn load_or_create() -> Result<Self, String> {
         let path = Self::path();
         let config = match fs::read_to_string(&path) {
-            Ok(json) => serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))?,
+            Ok(toml) => toml::from_str(&toml).map_err(|e| format!("{}: {e}", path.display()))?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let config = Self::default();
-                let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-                write_atomic(&path, json.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
+                let toml = toml::to_string_pretty(&config).map_err(|e| e.to_string())?;
+                write_atomic(&path, toml.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
                 config
             }
             Err(error) => return Err(format!("{}: {error}", path.display())),
@@ -385,4 +385,16 @@ pub fn hash01(seed: i32, x: i32, z: i32, salt: u64) -> f32 {
     h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;
     (h >> 40) as f32 / (1u32 << 24) as f32
+}
+
+/// The generated world configuration must retain every enum and nested table through TOML.
+#[cfg(test)]
+#[test]
+fn world_config_round_trips_toml() {
+    let dir = crate::save_dir::TestSaveDir::new();
+    assert_eq!(WorldConfig::path(), dir.path().join("world.toml"));
+    let config = WorldConfig::default();
+    let toml = toml::to_string_pretty(&config).unwrap();
+    let decoded: WorldConfig = toml::from_str(&toml).unwrap();
+    assert_eq!(toml::to_string_pretty(&decoded).unwrap(), toml);
 }

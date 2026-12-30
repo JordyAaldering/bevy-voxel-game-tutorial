@@ -46,6 +46,7 @@ log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"
 rfd = "0.18.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+toml = "1.2"
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
 wincode = { version = "0.6", features = ["derive"] }
 # Must be the same version as in `bevy_render` (30 for Bevy 0.20): `noise/gpu.rs` passes wgpu types to Bevy's render

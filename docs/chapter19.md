@@ -30,12 +30,12 @@ For when we do need the actual type, an `unpack` function returns a regular enum
 
 I put the packing in its own `voxel_type` module, separate from the lists of block and terrain types.
 Both lists need the same code around them: the derives, the `ALL` constant, and a `TryFrom<u16>` for `unpack`.
-A small `macro_rules!` macro can generate all of that from the enum, so adding a type only takes one line in the enum, and an entry in `voxels.json`.
+A small `macro_rules!` macro can generate all of that from the enum, so adding a type only takes one line in the enum, and an entry in `voxels.toml`.
 Always add new types at the end of a list, because the position in the list is the number we save.
 
 Grass, dirt, stone, the ores, sand, snow and ice are terrain; logs, leaves, bricks, cotton, glass and cactus are blocks.
-Update `voxels.json` to have a separate `blocks` and `terrain` section, so the atlas knows which enum each key belongs to.
-The structure files change as well: a voxel is now written as `{ "block": "log" }`, rather than just `"log"`.
+Update `voxels.toml` to have a separate `blocks` and `terrain` section, so the atlas knows which enum each key belongs to.
+The structure files change as well: a voxel is now written as `voxel = { block = "log" }`, rather than just `voxel = "log"`.
 The new types change the chunk format, so delete old saves again.
 
 ## Two meshes per chunk

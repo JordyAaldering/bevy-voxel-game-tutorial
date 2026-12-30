@@ -1,13 +1,13 @@
 //! The directory the world is loaded from and saved to, optionally chosen on the command line.
 //!
 //! Introduced in chapter 14 with saving. `SavePlugin`, the first plugin (or the `main` of the structure editor), calls
-//! `init_save_dir` once; every save path (chunk files, `world.bin`, `world.json`) is then built from `save_dir()`.
+//! `init_save_dir` once; every save path (chunk files, `world.bin`, `world.toml`) is then built from `save_dir()`.
 //!
 //! - With a directory argument, the world in it is loaded and saved back there, so a run continues where the last
 //!   one with the same directory stopped. `scripts/run-chapter.sh` passes `savedata/chapterNN`, one per chapter,
 //!   because chapters cannot read each other's chunk files.
 //! - Without one, every run starts a fresh world: the binary's default directory is deleted first and the new world
-//!   is saved there, replacing the previous one. That includes an edited `world.json`, which is recreated with the
+//!   is saved there, replacing the previous one. That includes an edited `world.toml`, which is recreated with the
 //!   defaults; keep edits in a directory you pass explicitly.
 //!
 //! A global instead of a resource: chunks are loaded and saved from plain methods (`ChunkData::load`,

@@ -2,7 +2,7 @@
 
 Reader-facing explanation: `docs/chapter22.md`. This note keeps the decisions behind it.
 
-- Defined in `assets/meshes.json` (oak, spruce). Rotation is `random` (any yaw) or `fixed` (multiples of 90°).
+- Defined in `assets/meshes.toml` (oak, spruce). Rotation is `random` (any yaw) or `fixed` (multiples of 90°).
   A randomly rotated footprint cannot rotate with the model, so it may only contain voxels straight above/below the
   origin (`debug_assert` on load).
 - Variant and random yaw come from a hash of the world seed and the origin, not an RNG, so regeneration is stable.

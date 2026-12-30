@@ -3,7 +3,7 @@
 Trees look a bit weird in our marching-cubes terrain, because they're made of cubes.
 In the next chapter, we'll replace them with a 3D model, but that would mean we no longer have any structures.
 So, before replacing them, it would be nice to have some other structures in the world, like houses.
-Editing the JSON by hand was already cumbersome for a tiny tree; imagine how bad it would be for a house.
+Editing the TOML by hand was already cumbersome for a tiny tree; imagine how bad it would be for a house.
 So, let's make a _structure editor_.
 
 You could make many different kinds of editor.
@@ -74,9 +74,9 @@ So the editor must be able to place air, and show where it is.
 A small egui menu bar at the top of the window gives us three actions: _New_, _Load_, and _Save_, with F4, F3 and F2 as shortcuts.
 For the file dialogs, I use the [rfd](https://crates.io/crates/rfd) crate, which opens your operating system's native dialog.
 
-- Save collects every non-air voxel from the world, plus the explicit air, as positions relative to the origin, and writes them in the same JSON format as `assets/structures`.
+- Save collects every non-air voxel from the world, plus the explicit air, as positions relative to the origin, and writes them in the same TOML format as `assets/structures`.
   Take the explicit air from the set, because in the chunks it's ordinary air.
-  The first save asks for a file name; later saves overwrite the same file.
+  The dialogs show TOML files, and the first save asks for a file name; later saves overwrite the same file.
 - Load clears the world, and places the voxels of the chosen file around the origin.
 - New clears the world, and places the single log again.
 
@@ -93,24 +93,22 @@ There are a few limitations I haven't solved yet:
 
 Now that we can make more structures, the world should be able to place them.
 Until now, a biome had a `tree_density`, and the tree was a special case.
-Instead, each biome gets a list of structures, each with a placement strategy:
+Instead, each biome gets a list of structures, each with a placement strategy.
+Add each placement inside the corresponding `[[biomes]]` entry with a nested `[[biomes.structures]]` table:
 
-```json
-"structures": [
-  {
-    "asset": { "voxel": "house" },
-    "placement": { "density": 0.0001 }
-  }
-]
+```toml
+[[biomes.structures]]
+asset = { voxel = "house" }
+placement = { density = 0.0001 }
 ```
 
 The `asset` says which structure to place.
-I made it an enum: `voxel` refers to a JSON file in `assets/structures` by its name, and `mesh` will refer to the 3D models of the next chapter.
+I made it an enum: `voxel` refers to a TOML file in `assets/structures` by its name, and `mesh` will refer to the 3D models of the next chapter.
 The placement strategy is also an enum, so we can add others later, like "at most one per chunk" or "only near water".
 For now, there's just `density`: the probability per surface column, decided by a hash of the position like before.
-Give each structure in the list a different salt for the hash, otherwise structures with the same density would always be placed together.
+Give each structure in a biome's list a different salt for the hash, otherwise structures with the same density would always be placed together.
 
-Load every JSON file in `assets/structures` at startup into a map from name to `Structure`.
+Load every TOML file in `assets/structures` at startup into a map from name to `Structure`.
 The structures phase now returns a list of `PlacedStructure`s, each with its asset and origin, and the poll system looks up and places each one.
 
 I gave the plains and the desert houses.

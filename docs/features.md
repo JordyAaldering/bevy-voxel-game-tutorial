@@ -148,7 +148,7 @@ For example, we can add a schedule that always runs before start, which is respo
   - `FreeCamera` is a fly camera from Bevy itself, useful as a spectator mode.
 - **App settings** (0.19, [notes](https://bevy.org/news/bevy-0-19/#app-settings))
   - `#[derive(SettingsGroup)]` with `SettingsPlugin` loads and saves settings as resources.
-  - It could replace the hand-written JSON in `settings.rs` (ch14), but it saves TOML in the preferences directory of the system, rather than in `savedata`.
+  - It could replace the hand-written TOML loading in `settings.rs` (ch14), but it saves TOML in the preferences directory of the system, rather than in `savedata`.
     Its `SettingsPlugin` also has the same name as our own.
 - **Asset saving** (0.19, [notes](https://bevy.org/news/bevy-0-19/#asset-saving))
   - `AssetSaver` and `save_using_saver` save assets at runtime. The structure editor could save structures this way.

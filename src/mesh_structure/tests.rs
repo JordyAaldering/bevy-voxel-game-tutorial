@@ -114,7 +114,7 @@ fn default_biomes_place_trees() {
 }
 
 #[test]
-fn meshes_json_is_valid() {
+fn meshes_toml_is_valid() {
     let structures = MeshStructures::load().unwrap();
     assert!(structures.id("oak").is_some());
     assert!(structures.id("spruce").is_some());

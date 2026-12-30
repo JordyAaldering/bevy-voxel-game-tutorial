@@ -93,7 +93,7 @@ pub enum MeshRotation {
     Fixed,
 }
 
-/// A structure that is rendered as a mesh, loaded from `assets/meshes.json`.
+/// A structure that is rendered as a mesh, loaded from `assets/meshes.toml`.
 #[derive(Deserialize)]
 pub struct MeshStructure {
     /// Human-readable name.
@@ -175,13 +175,13 @@ pub struct MeshStructures {
 }
 
 impl MeshStructures {
-    const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/meshes.json");
+    const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/meshes.toml");
 
     pub fn load() -> Result<Self, String> {
-        let json = fs::read_to_string(Self::PATH).map_err(|e| format!("{}: {e}", Self::PATH))?;
+        let toml = fs::read_to_string(Self::PATH).map_err(|e| format!("{}: {e}", Self::PATH))?;
         // A `BTreeMap` keeps the order, and therefore every `MeshId`, independent of the file
         let structures: BTreeMap<String, MeshStructure> =
-            serde_json::from_str(&json).map_err(|e| format!("{}: {e}", Self::PATH))?;
+            toml::from_str(&toml).map_err(|e| format!("{}: {e}", Self::PATH))?;
 
         for (key, structure) in &structures {
             structure.validate().map_err(|e| format!("{}: {key}: {e}", Self::PATH))?;
